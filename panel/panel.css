@@ -653,6 +653,76 @@ textarea:focus-visible {
   text-overflow: ellipsis;
 }
 
+/* 28px 원형 화자 아바타 (zeta 말풍선 아바타와 같은 모양) */
+.sn-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--sn-radius-chip);
+  background: var(--sn-surface-2);
+  color: var(--sn-text);
+  font-size: var(--sn-fs-caption);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  user-select: none;
+}
+
+.sn-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* 인물 태그 목록 상단 캐릭터 아바타 바 */
+.sn-character-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 0;
+  scrollbar-width: none;
+}
+
+.sn-character-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.sn-character-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 3px 10px 3px 3px;
+  border-radius: var(--sn-radius-chip);
+  background: var(--sn-surface);
+  border: 1px solid var(--sn-surface-2);
+  color: var(--sn-text-2);
+  font-size: var(--sn-fs-caption);
+  font-weight: 500;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.sn-character-pill:hover {
+  color: var(--sn-text);
+  border-color: var(--sn-text-mute);
+}
+
+.sn-character-pill[aria-pressed="true"] {
+  background: var(--sn-accent-soft);
+  border-color: var(--sn-accent);
+  color: var(--sn-text);
+}
+
+.sn-character-pill-count {
+  font-size: var(--sn-fs-badge);
+  color: var(--sn-text-3);
+}
+
 .sn-source-badge {
   font-size: var(--sn-fs-badge);
   color: var(--sn-text-3);

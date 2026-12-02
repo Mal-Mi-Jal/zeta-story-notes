@@ -134,6 +134,12 @@ export function addNote(roomId, input, options = {}) {
         ? input.quote.trim()
         : null;
 
+    const speakerAvatar =
+      typeof input?.speakerAvatar === 'string' &&
+      /^https?:\/\//i.test(input.speakerAvatar.trim())
+        ? input.speakerAvatar.trim()
+        : null;
+
     const note = {
       id: generateNoteId(),
       text,
@@ -143,6 +149,7 @@ export function addNote(roomId, input, options = {}) {
         typeof input?.speaker === 'string' && input.speaker.trim()
           ? input.speaker.trim()
           : null,
+      speakerAvatar,
       source,
       messageId,
       selected: Boolean(input?.selected),
@@ -187,6 +194,9 @@ export function updateNote(roomId, noteId, patch) {
           typeof patch.speaker === 'string' && patch.speaker.trim()
             ? patch.speaker.trim()
             : null;
+        if (!next.speaker) {
+          next.speakerAvatar = null;
+        }
       }
       if (typeof patch.selected === 'boolean') {
         next.selected = patch.selected;

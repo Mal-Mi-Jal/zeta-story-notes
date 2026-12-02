@@ -12,6 +12,7 @@ import {
   getMessageElements,
   getMessageId,
   getSpeakerName,
+  getSpeakerAvatar,
   extractMessageText,
   getRoomTitle,
   fillComposerInput,
@@ -542,6 +543,7 @@ function openTagPopover(_anchorBtn, messageEl, selectedText) {
 
   const fullQuote = extractMessageText(messageEl);
   const speaker = getSpeakerName(messageEl);
+  const speakerAvatar = getSpeakerAvatar(messageEl);
   const initialFact = selectedText ? selectedText.trim() : formatSpeakerPrefix(speaker);
   if (!fullQuote && !initialFact) {
     showToast('저장할 텍스트가 없어요');
@@ -676,6 +678,7 @@ function openTagPopover(_anchorBtn, messageEl, selectedText) {
         quote: fullQuote,
         tag: selectedTag,
         speaker,
+        speakerAvatar,
         messageId,
       });
       if (saved) {
@@ -794,7 +797,7 @@ function openTagPopover(_anchorBtn, messageEl, selectedText) {
   input.setSelectionRange(endPos, endPos);
 }
 
-async function handleSavePin({ text, quote, tag, speaker, messageId }) {
+async function handleSavePin({ text, quote, tag, speaker, speakerAvatar, messageId }) {
   try {
     if (!currentRoomId) {
       await fetchCurrentRoom({ throwOnError: true });
@@ -814,6 +817,7 @@ async function handleSavePin({ text, quote, tag, speaker, messageId }) {
         quote,
         tag,
         speaker,
+        speakerAvatar,
         source: 'pin',
         messageId,
         selected: false, // 모르는 새 선택이 5개를 넘지 않도록 사용자가 패널에서 선택

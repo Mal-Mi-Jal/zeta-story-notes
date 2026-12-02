@@ -134,6 +134,22 @@ export function getSpeakerName(messageEl) {
   return name || null;
 }
 
+/**
+ * 말풍선의 화자 아바타 이미지 주소 추출 (img.rounded-full, 2026-12-02 확인)
+ * - CLAUDE.md 원칙 2 예외: zeta 화면에 이미 떠 있던 http(s) 이미지 주소만 반환
+ * - 아바타가 없거나 주소가 비어 있으면 null
+ */
+export function getSpeakerAvatar(messageEl) {
+  if (!messageEl?.querySelector) return null;
+  const avatar = messageEl.querySelector(SELECTORS.avatar);
+  if (!avatar) return null;
+  const raw = String(
+    avatar.currentSrc || avatar.src || avatar.getAttribute?.('src') || ''
+  ).trim();
+  if (!raw || !/^https?:\/\//i.test(raw)) return null;
+  return raw;
+}
+
 /** 헤더의 플롯(방) 제목 추출 */
 export function getRoomTitle(root = document) {
   if (!root?.querySelector) return null;

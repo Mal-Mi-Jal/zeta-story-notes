@@ -11,6 +11,7 @@ import {
   isPinnableMessage,
   getMessageId,
   getSpeakerName,
+  getSpeakerAvatar,
   extractMessageText,
   getRoomTitle,
   getComposerInput,
@@ -252,6 +253,22 @@ test('fixture: 캐릭터 말풍선 화자 추출, 내레이터·아바타 없는
   assert.equal(getSpeakerName(narrator), null);
   assert.equal(getSpeakerName(character), '하린');
   assert.equal(getSpeakerName(plain), null);
+});
+
+test('fixture: 캐릭터 아바타 이미지 주소 추출, 없거나 안전하지 않은 주소는 null', () => {
+  const doc = parseFixtureHtml(fixtureHtml);
+  const [narrator, character, plain] = getMessageElements(doc);
+  assert.equal(getSpeakerAvatar(narrator), null);
+  assert.equal(
+    getSpeakerAvatar(character),
+    'https://example.invalid/avatar-mock-harin.png'
+  );
+  assert.equal(getSpeakerAvatar(plain), null);
+
+  const unsafeDoc = parseFixtureHtml(
+    '<div data-key="message-999"><img class="rounded-full" src="javascript:alert(1)" /><div class="chat"><p>테스트</p></div></div>'
+  );
+  assert.equal(getSpeakerAvatar(unsafeDoc.querySelector('[data-key="message-999"]')), null);
 });
 
 test('fixture: 본문 추출 시 지문(em)은 *…*로 감싸 보존한다 (Windows CRLF 포함)', () => {

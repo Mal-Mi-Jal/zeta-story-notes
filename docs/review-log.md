@@ -83,3 +83,7 @@
 ### 2026-12-02 · `docs/dom-notes.md` 기록 요청 (iframe sandbox `allow-forms` 없음)
 
 - `docs/dom-notes.md` 요청: **"iframe은 sandbox, allow-forms 없음 → form submit 금지"** (콘텐츠 스크립트에서는 `<form>` / `type="submit"` 대신 `<div>` + `type="button"` click + `keydown`으로 처리하도록 `src/content.js` 수정 완료).
+
+### 2026-12-02 · `docs/api.md` 필드 추가 요청 (`speakerAvatar`)
+
+- **노트 `speakerAvatar` 필드 추가 요청 (`docs/api.md` 2장)**: 핀 저장 시 말풍선 아바타 `img.rounded-full`의 `src`(`http(s)` 주소)를 `speakerAvatar: string | null`로 저장합니다(`manual`·내레이터·아바타 없음은 `null`). `CLAUDE.md` 원칙 2 예외에 따라 패널에서 `<img>` 표시 용도로만 사용하며, 로드 실패·없음이면 화자 이름 첫 글자 원형으로 대체합니다.
