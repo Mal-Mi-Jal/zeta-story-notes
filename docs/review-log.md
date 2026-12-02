@@ -1,0 +1,22 @@
+# 교차 검토 기록
+
+형식: 심각도(높음/중간/낮음) / 파일:줄 / 무엇이 문제 / 어떻게 재현. 적기만 하고 고치는 건 만든 쪽이.
+
+## Claude가 본 것
+
+## Gemini가 본 것
+
+### 2026-12-02 · 1단계 `manifest.json`, `docs/api.md`, `src/recap.js`, `src/guide.js`, `test/` (`Mal-Mi-Jal/claudeBranch` `5437da8`)
+
+절대 원칙(`CLAUDE.md` 2장) 점검 결과: 자동 전송 없음(`api.md`에 `chat-send-button` 클릭 금지 명시), 외부 네트워크 요청·`host_permissions` 없음, 실제 대화 로그 없음, DOM 선택자 코드 없음, 순수 함수 + `node --test` 분리 준수.
+
+| 심각도 | 파일:줄 | 무엇이 문제 | 어떻게 재현 |
+|---|---|---|---|
+| 높음 | manifest.json:20-23, package.json:4, docs/api.md:9 | `content_scripts`는 ES 모듈이 아닌 일반 스크립트로 로드됨. (1) `docs/api.md:9`에서 패널·content 모두 `src/storage.js`를 쓰기로 정했으나 `manifest.json:21`의 `js`에 `src/storage.js`가 빠져 있음. (2) `package.json:4`가 `"type": "module"`이라 `test/zeta-dom.test.js`에서 `src/zeta-dom.js`를 `import`하려면 `export`가 필요한데, `export`가 든 파일을 `content_scripts`에 직접 넣으면 크롬에서 구문 오류로 로드 실패(`web_accessible_resources` + 동적 `import()` 또는 모듈 분리 약속 필요) | `src/zeta-dom.js`에 `export`를 쓰고 압축 해제 확장을 로드해 `frame.pingpong.ai` 진입 시 콘솔에 `Unexpected token 'export'` 오류. `content.js`에서 `storage.js` 호출 시 미로드 오류 |
+| 중간 | docs/api.md:61-67 | (1) `ROOM_INFO`를 기존 탭 정보에 덮어 합치기만 해서 방 A → 방 B 이동 시 `room-id.js`가 새 `roomId`를 먼저 보내면 iframe의 새 `roomTitle`이 오기 전까지 방 B ID에 방 A 제목이 섞여 남음. 방에서 홈(`/ko`)으로 나갔을 때 `roomId: null`과 함께 `roomTitle` 초기화 규칙도 누락. (2) 사이드 패널이 열린 상태에서 사용자가 다른 zeta 탭으로 전환할 때 `tabRooms`는 변하지 않아 `ROOM_CHANGED`가 오지 않는데, `tabs.onActivated` 감지 주체(background vs panel) 약속이 없음 | 방 A → 방 B 이동 직후 `GET_ROOM` 응답에 `{ roomId: "B", roomTitle: "방 A 제목" }` 혼재. 패널을 연 채 다른 zeta 탭 클릭 시 목록 미갱신 |
+| 중간 | src/guide.js:25-36 | `findNegative()`가 이유 예외(`REASON_RE`)를 `않는다`뿐만 아니라 명령·금지형(`하지 마`, `하지 말`, `금지`)에도 함께 적용해 명령형 문장의 힌트가 누락됨. 또 `REASON_RE`의 `[해어아여라]서`가 이유와 무관한 단어(`일어서서`, `앉아서`, `계속해서`, `어서` 등)에도 매칭돼 부정형 힌트를 놓침 | `getHints('피곤해서 반말하지 마.')` → `[]`, `getHints('하린은 일어서서 말을 하지 않는다.')` → `[]` (둘 다 `NEGATIVE` 미감지) |
+| 중간 | src/recap.js:7, 16, src/guide.js:33 | `recap.js:7`의 `ENDINGS`에 닫는 괄호 `)`가 들어 있어 괄호로 끝나는 노트에 마침표를 안 붙임. 다음 노트와 마침표 없이 이어지고, `guide.js:33`이 `/[.!?。\n]+/`로 문장을 쪼갤 때 두 노트가 한 문장으로 합쳐져 앞 노트의 이유 표현 때문에 뒤 노트의 부정형·명령형 감지가 깨짐 | `const r = buildRecap([{ text: '하린은 단 음식을 싫어해(아메리카노만 마심)', tag: '인물' }, { text: '유저에게 반말하지 마', tag: '약속' }]); getHints(r.text)` → `[]` |
+| 중간 | src/guide.js:10 | `FIXED_TIPS[2]`에 `main` 최신 `docs/plan.md:58`(커밋 `a1c428a`)의 "보내는 것도 대화 1턴을 쓴다" 안내가 빠져 있음. 패널이 `FIXED_TIPS`를 import해 쓰려면 동기화 필요 | `src/guide.js:10`과 `docs/plan.md:58` 비교 |
+| 낮음 | src/recap.js:39-40, src/guide.js:68-75, docs/api.md:79-81 | `recap.js`와 `guide.js`는 글자 수를 `[...text].length`(코드 포인트)로 세는데, `getHints()`는 계산한 글자 수·`overLimit`을 돌려주지 않고 `TOO_LONG`·`TOO_MANY`의 `where`도 `null`임. 패널이 편집칸에서 `textarea.value.length`(UTF-16)로 글자 수를 표시하면 이모지가 있을 때 화면 숫자와 `TOO_LONG` 판정이 어긋남(`countChars` 헬퍼 export 또는 `where` 제공 시 패널과 기준 일치) | `const t = '📌'.repeat(151)` → `t.length === 302`이지만 `getHints(t, { maxChars: 300 })` → `[]` |
+| 낮음 | src/guide.js:29, 40-45 | `PARTICLES`에 복합 조사(`과는`, `와는`, `에서는`, `으로는`, `에게는`)가 없고 1회만 제거해 `"하린과는"`이 `"하린과"`로 남아 반복 횟수에서 빠짐. 반대로 1글자 조사(`이`, `가`, `도` 등)가 일반 3글자 명사 끝 글자도 잘라내어 `where`에 잘린 말이 뜸 | `getHints('하린과는 친하다. 하린은 웃었다. 하린이 왔다.')` → `[]`(3회 미감지). `getHints('고양이 봤다. 고양이 좋다. 고양이 간식.')` → `where: '고양'` |
+| 낮음 | src/recap.js:30-31, src/guide.js:64 | `buildRecap(undefined)` / `buildRecap([], null)` / `getHints('테스트', null)`처럼 잘못된 인자가 들어올 때 방어 없이 `TypeError` 발생(`guide.js:69`가 `text`를 `String(text ?? '')`로 방어한 것과 비일관). `maxChars`가 `NaN`일 때 폴백도 없음 | Node에서 `buildRecap(undefined)` 또는 `getHints('가', null)` 호출 시 예외 발생 |
