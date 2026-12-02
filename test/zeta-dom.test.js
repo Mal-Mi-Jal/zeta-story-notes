@@ -12,6 +12,7 @@ import {
   getMessageId,
   getSpeakerName,
   getSpeakerAvatar,
+  isUserMessage,
   extractMessageText,
   getRoomTitle,
   getComposerInput,
@@ -269,6 +270,54 @@ test('fixture: 캐릭터 아바타 이미지 주소 추출, 없거나 안전하�
     '<div data-key="message-999"><img class="rounded-full" src="javascript:alert(1)" /><div class="chat"><p>테스트</p></div></div>'
   );
   assert.equal(getSpeakerAvatar(unsafeDoc.querySelector('[data-key="message-999"]')), null);
+});
+
+test('isUserMessage: 본문 가로 중심이 대화 목록보다 오른쪽이거나 아바타가 오른쪽이면 유저 말풍선', () => {
+  const doc = parseFixtureHtml(fixtureHtml);
+  const chatLog = getChatLog(doc);
+  const [narrator, character, plain] = getMessageElements(doc);
+
+  // 대화 목록 가로 0~480 (중심 240)
+  chatLog.getBoundingClientRect = () => ({ left: 0, width: 480, top: 0, height: 800 });
+
+  // 1) 캐릭터 말풍선: 아바타 왼쪽(12~40), 본문 오른쪽(48~260) → false
+  character.querySelector('img.rounded-full').getBoundingClientRect = () => ({
+    left: 12,
+    width: 28,
+  });
+  character.querySelector('.chat').getBoundingClientRect = () => ({
+    left: 48,
+    width: 212,
+  });
+  assert.equal(isUserMessage(character, doc), false);
+
+  // 2) 유저 말풍선(아바타 없음): 본문이 오른쪽 정렬(260~468, 중심 364 > 240) → true
+  plain.querySelector('.chat').getBoundingClientRect = () => ({
+    left: 260,
+    width: 208,
+  });
+  assert.equal(isUserMessage(plain, doc), true);
+
+  // 3) 긴 유저 말풍선(아바타 있음): 본문(40~430) 오른쪽에 아바타(440~468) → true
+  const longUserDoc = parseFixtureHtml(
+    '<div role="log" aria-label="Chat messages"><div data-key="message-201"><div class="chat"><p>아주 긴 유저 대사입니다.</p></div><img class="rounded-full" src="https://example.invalid/u.png" /></div></div>'
+  );
+  const longUserLog = getChatLog(longUserDoc);
+  const longUserMsg = getMessageElements(longUserDoc)[0];
+  longUserLog.getBoundingClientRect = () => ({ left: 0, width: 480 });
+  longUserMsg.querySelector('.chat').getBoundingClientRect = () => ({ left: 40, width: 390 });
+  longUserMsg.querySelector('img.rounded-full').getBoundingClientRect = () => ({
+    left: 440,
+    width: 28,
+  });
+  assert.equal(isUserMessage(longUserMsg, longUserDoc), true);
+
+  // 4) 내레이터 말풍선: 왼쪽 정렬(16~240, 중심 128 < 240) → false
+  narrator.querySelector('.chat').getBoundingClientRect = () => ({
+    left: 16,
+    width: 224,
+  });
+  assert.equal(isUserMessage(narrator, doc), false);
 });
 
 test('fixture: 본문 추출 시 지문(em)은 *…*로 감싸 보존한다 (Windows CRLF 포함)', () => {
