@@ -80,11 +80,13 @@ import { getHints, FIXED_TIPS, countChars } from '../src/guide.js';
 const picked = notes.filter((n) => n.selected);                 // 화면 순서 그대로
 const r = buildRecap(picked, { maxChars: settings.recapMaxChars });
 // r = { text: '*지금까지: …*', length, overLimit, count }       // 넘어도 자르지 않음
-const hints = getHints(editedText, { noteCount: picked.length, maxChars: settings.recapMaxChars });
-// hints = [{ code, message, where }]
+const hints = getHints(editedText, { noteCount: picked.length, maxChars: settings.recapMaxChars, notes: picked });
+// hints = [{ code, message, where }]  — 순서: NEGATIVE → TOO_LONG → REPEAT → TOO_MANY → QUOTE_LIKE (코드마다 최대 1개)
 //   NEGATIVE where='하지 마' 등 찾은 표현 · TOO_LONG where='312/300자' · REPEAT where='하린' · TOO_MANY where='7개 선택'
+//   QUOTE_LIKE where=대사처럼 보이는 노트 앞 20자+'…' (80자 초과 · 요/!/?/~ 끝 · 따옴표 포함 중 2개 이상, plan.md 4장 6번)
 const shown = `${countChars(editedText)} / ${settings.recapMaxChars}자`;  // 글자 수 표시
 ```
+- `notes`(고른 노트)를 넘기면 `QUOTE_LIKE`를 노트별로 검사하고, 없으면 편집칸 문장(`*지금까지: …*` 껍데기 제외)으로 검사. 노트 하나만 검사하려면 `isQuoteLike(text)`.
 - **인자 이름은 `noteCount`** (selectedCount 아님). 잘못된 인자(null·NaN, maxChars 0·음수)는 기본값으로 처리.
 - **글자 수는 `guide.js`의 `countChars` 하나만** 쓴다 (이모지·결합 문자 1자 = 사용자 체감). `textarea.value.length` 금지. recap의 `length`도 같은 기준.
 - **고정 팁은 `guide.js`의 `FIXED_TIPS` 하나만** (패널 HTML에 직접 쓰지 않는다). "보내는 것도 대화 1턴" 안내 포함.
