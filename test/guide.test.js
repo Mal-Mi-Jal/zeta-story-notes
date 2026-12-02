@@ -69,3 +69,63 @@ test('고정 팁 5개, 문구는 문자열', () => {
   assert.equal(FIXED_TIPS.length, 5);
   assert.ok(FIXED_TIPS.every((t) => typeof t === 'string' && t.length > 0));
 });
+
+// ---- 2차 (Gemini 검토 반영) ----
+import { countChars } from '../src/guide.js';
+import { buildRecap } from '../src/recap.js';
+
+test('countChars: 사용자 체감 글자 수 (이모지·결합 문자 1자)', () => {
+  assert.equal(countChars('가나'), 2);
+  assert.equal(countChars('📌👍🏻👨‍👩‍👧'), 3);
+  assert.equal(countChars(null), 0);
+});
+
+test('TOO_LONG: 이모지도 1자로 세고 where에 글자 수', () => {
+  assert.deepEqual(getHints('📌'.repeat(300)), []);
+  const h = getHints('📌'.repeat(301));
+  assert.deepEqual(codes(h), ['TOO_LONG']);
+  assert.equal(h[0].where, '301/300자');
+});
+
+test('TOO_MANY: where에 선택 개수', () => {
+  assert.equal(getHints('가나.', { noteCount: 7 })[0].where, '7개 선택');
+});
+
+test('NEGATIVE: 명령·금지형은 이유가 있어도 표시', () => {
+  assert.deepEqual(codes(getHints('피곤해서 반말하지 마.')), ['NEGATIVE']);
+  assert.deepEqual(codes(getHints('술에 약해서 음주 금지.')), ['NEGATIVE']);
+});
+
+test('NEGATIVE: 이유가 아닌 "~서"(일어서서, 계속해서)는 예외로 치지 않음', () => {
+  assert.deepEqual(codes(getHints('하린은 일어서서 말을 하지 않는다.')), ['NEGATIVE']);
+  assert.deepEqual(codes(getHints('하린은 계속해서 웃지 않는다.')), ['NEGATIVE']);
+});
+
+test('NEGATIVE: 괄호로 끝난 앞 노트의 이유가 뒤 노트에 번지지 않음', () => {
+  const r = buildRecap([
+    { text: '하린은 단 음식을 싫어해(아메리카노만 마심)', tag: '인물' },
+    { text: '유저에게 반말하지 마', tag: '약속' },
+  ]);
+  assert.deepEqual(codes(getHints(r.text)), ['NEGATIVE']);
+});
+
+test('REPEAT: 복합 조사(과는·에서는)도 떼고 셈', () => {
+  const h = getHints('하린과는 친하다. 하린은 웃었다. 하린이 왔다.');
+  assert.deepEqual(codes(h), ['REPEAT']);
+  assert.equal(h[0].where, '하린');
+});
+
+test('REPEAT: 조사처럼 보이는 끝 글자를 잘라 내지 않음 (고양이 → 고양 X)', () => {
+  const h = getHints('고양이 봤다. 고양이 좋다. 고양이 간식.');
+  assert.equal(h[0].where, '고양이');
+});
+
+test('잘못된 인자 방어: opts null·NaN', () => {
+  assert.deepEqual(getHints('가', null), []);
+  assert.deepEqual(getHints(undefined, undefined), []);
+  assert.deepEqual(getHints('가나', { maxChars: NaN, noteCount: NaN }), []);
+});
+
+test('고정 팁에 "대화 1턴" 안내 포함 (plan.md 4장 4번)', () => {
+  assert.ok(FIXED_TIPS[2].includes('보내는 것도 대화 1턴'));
+});

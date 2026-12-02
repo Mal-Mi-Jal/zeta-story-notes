@@ -29,13 +29,32 @@ test('모르는 태그·태그 없음은 기타 자리', () => {
 });
 
 test('끝에 마침표가 없으면 붙이고, 있으면 그대로', () => {
-  const r = buildRecap([note('하린은 웃었다', '사건'), note('정말?', '사건'), note('"좋아"', '사건')]);
-  assert.equal(r.text, '*지금까지: 하린은 웃었다. 정말? "좋아"*');
+  const r = buildRecap([note('하린은 웃었다', '사건'), note('정말?', '사건'), note('"좋아."', '사건')]);
+  assert.equal(r.text, '*지금까지: 하린은 웃었다. 정말? "좋아."*');
+});
+
+test('괄호·따옴표로 끝나도 안쪽에 마침표가 없으면 뒤에 붙임', () => {
+  assert.equal(
+    buildRecap([note('하린은 단 음식을 싫어해(아메리카노만 마심)', '인물'), note('"좋아"', '사건')]).text,
+    '*지금까지: 하린은 단 음식을 싫어해(아메리카노만 마심). "좋아".*',
+  );
+});
+
+test('잘못된 인자 방어: undefined·null·NaN', () => {
+  const empty = { text: '', length: 0, overLimit: false, count: 0 };
+  assert.deepEqual(buildRecap(undefined), empty);
+  assert.deepEqual(buildRecap([], null), empty);
+  assert.deepEqual(buildRecap([null, { tag: '사건' }]), empty);
+  assert.equal(buildRecap([note('가.', '사건')], { maxChars: NaN }).overLimit, false);
+});
+
+test('글자 수는 countChars(이모지 1개 = 1자)', () => {
+  assert.equal(buildRecap([note('👍🏻', '사건')]).length, 10); // *지금까지: 👍🏻.*
 });
 
 test('줄바꿈·연속 공백은 한 칸으로, 별표는 지워서 지문이 깨지지 않게', () => {
   const r = buildRecap([note('  *하린이 고개를 든다*\n\n "안녕하세요"  ', '사건')]);
-  assert.equal(r.text, '*지금까지: 하린이 고개를 든다 "안녕하세요"*');
+  assert.equal(r.text, '*지금까지: 하린이 고개를 든다 "안녕하세요".*');
 });
 
 test('이름·호칭 표기는 바꾸지 않음', () => {
