@@ -40,6 +40,7 @@ const state = {
   roomTitle: null,
   notes: [],
   activeTag: '전체',
+  activeSpeaker: null, // 인물 탭에서 특정 캐릭터 필터 시 사용
   newNoteTag: '사건', // plan.md 4장 1번 기본값: 사건
   addFormOpen: false,
   editingNoteId: null,
@@ -84,6 +85,7 @@ const els = {
   btnClearSelection: document.getElementById('btn-clear-selection'),
   btnInlineAdd: document.getElementById('btn-inline-add'),
 
+  characterStrip: document.getElementById('character-strip'),
   noteList: document.getElementById('note-list'),
   emptyState: document.getElementById('empty-state'),
   emptyStateMessage: document.getElementById('empty-state-message'),
@@ -268,8 +270,62 @@ function showToast(message) {
 }
 
 function getVisibleNotes() {
-  if (state.activeTag === '전체') return state.notes;
-  return state.notes.filter((note) => note.tag === state.activeTag);
+  let list =
+    state.activeTag === '전체'
+      ? state.notes
+      : state.notes.filter((note) => note.tag === state.activeTag);
+  if (state.activeTag === '인물' && state.activeSpeaker) {
+    list = list.filter((note) => note.speaker === state.activeSpeaker);
+  }
+  return list;
+}
+
+/** 같은 방 노트에 저장된 화자별 아바타 주소 매핑 (직접 메모에도 같은 화자 얼굴 재사용) */
+function buildSpeakerAvatarMap() {
+  const map = new Map();
+  for (const note of state.notes) {
+    if (
+      note.speaker &&
+      typeof note.speakerAvatar === 'string' &&
+      /^https?:\/\//i.test(note.speakerAvatar) &&
+      !map.has(note.speaker)
+    ) {
+      map.set(note.speaker, note.speakerAvatar);
+    }
+  }
+  return map;
+}
+
+/** 28px 원형 아바타 요소 생성 (이미지 실패·없음이면 화자 이름 첫 글자 원형) */
+function createAvatarElement(speaker, avatarUrl) {
+  const wrap = document.createElement('span');
+  wrap.className = 'sn-avatar';
+
+  const trimmedName = typeof speaker === 'string' ? speaker.trim() : '';
+  const initial = trimmedName ? [...trimmedName][0] : '?';
+  const showFallback = () => {
+    wrap.textContent = initial;
+    if (trimmedName) wrap.title = trimmedName;
+  };
+
+  if (typeof avatarUrl === 'string' && /^https?:\/\//i.test(avatarUrl)) {
+    const img = document.createElement('img');
+    img.className = 'sn-avatar-img';
+    img.src = avatarUrl;
+    img.alt = trimmedName ? `${trimmedName} 프로필` : '화자 프로필';
+    img.referrerPolicy = 'no-referrer';
+    img.loading = 'lazy';
+    img.addEventListener('error', () => {
+      img.remove();
+      showFallback();
+    });
+    wrap.appendChild(img);
+    if (trimmedName) wrap.title = trimmedName;
+  } else {
+    showFallback();
+  }
+
+  return wrap;
 }
 
 function getSelectedNotes() {
@@ -314,6 +370,7 @@ async function applyActiveRoom({ tabId, roomId, roomTitle }) {
 
   if (prevRoomId !== state.roomId) {
     state.activeTag = '전체';
+    state.activeSpeaker = null;
     clearEditingNote();
     state.expandedQuoteIds.clear();
     state.confirmDeleteId = null;
@@ -408,6 +465,7 @@ function renderTagTabs() {
 
     btn.addEventListener('click', () => {
       state.activeTag = tag;
+      if (tag !== '인물') state.activeSpeaker = null;
       renderTagTabs();
       renderNoteList();
     });
@@ -444,8 +502,66 @@ function renderAddForm() {
   });
 }
 
+function renderCharacterStrip(avatarMap) {
+  els.characterStrip.textContent = '';
+
+  if (!state.roomId || state.activeTag !== '인물') {
+    els.characterStrip.hidden = true;
+    return;
+  }
+
+  // 인물 태그 노트에 등장하는 화자 목록과 건수 집계
+  const counts = new Map();
+  for (const note of state.notes) {
+    if (note.tag !== '인물' || !note.speaker) continue;
+    counts.set(note.speaker, (counts.get(note.speaker) || 0) + 1);
+  }
+
+  if (counts.size === 0) {
+    state.activeSpeaker = null;
+    els.characterStrip.hidden = true;
+    return;
+  }
+
+  if (state.activeSpeaker && !counts.has(state.activeSpeaker)) {
+    state.activeSpeaker = null;
+  }
+
+  els.characterStrip.hidden = false;
+
+  for (const [speaker, count] of counts.entries()) {
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = 'sn-character-pill';
+    const isActive = state.activeSpeaker === speaker;
+    pill.setAttribute('aria-pressed', String(isActive));
+    pill.title = isActive ? `${speaker} 필터 해제` : `${speaker} 노트만 보기`;
+
+    pill.appendChild(createAvatarElement(speaker, avatarMap.get(speaker) || null));
+
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = speaker;
+    pill.appendChild(nameSpan);
+
+    const countSpan = document.createElement('span');
+    countSpan.className = 'sn-character-pill-count';
+    countSpan.textContent = String(count);
+    pill.appendChild(countSpan);
+
+    pill.addEventListener('click', () => {
+      state.activeSpeaker = state.activeSpeaker === speaker ? null : speaker;
+      renderNoteList();
+    });
+
+    els.characterStrip.appendChild(pill);
+  }
+}
+
 function renderNoteList() {
   const hasRoom = Boolean(state.roomId);
+  const avatarMap = buildSpeakerAvatarMap();
+  renderCharacterStrip(avatarMap);
+
   const visible = getVisibleNotes();
   const selectedTotal = getSelectedNotes().length;
   els.selectionSummary.textContent = `${selectedTotal}개 선택됨`;
@@ -473,12 +589,12 @@ function renderNoteList() {
   els.emptyState.hidden = true;
 
   for (const note of visible) {
-    const card = createNoteCardElement(note);
+    const card = createNoteCardElement(note, avatarMap);
     els.noteList.appendChild(card);
   }
 }
 
-function createNoteCardElement(note) {
+function createNoteCardElement(note, avatarMap = new Map()) {
   const isEditing = state.editingNoteId === note.id;
   const isConfirmingDelete = state.confirmDeleteId === note.id;
 
@@ -575,6 +691,12 @@ function createNoteCardElement(note) {
 
   const meta = document.createElement('div');
   meta.className = 'sn-note-meta';
+
+  if (note.speaker || note.speakerAvatar) {
+    const avatarUrl =
+      note.speakerAvatar || (note.speaker ? avatarMap.get(note.speaker) : null) || null;
+    meta.appendChild(createAvatarElement(note.speaker, avatarUrl));
+  }
 
   const tagBadge = document.createElement('span');
   tagBadge.className = 'sn-tag-badge';
