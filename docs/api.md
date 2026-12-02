@@ -25,6 +25,7 @@
       "quote": "내일 축제에서 다시 만나요!",
       "tag": "약속",
       "speaker": "하린",
+      "speakerAvatar": "https://…(zeta 화면의 아바타 img 주소)",
       "source": "pin",
       "messageId": "message-MESSAGE-…",
       "selected": true,
@@ -41,6 +42,7 @@
 | `quote` | 핀: 말풍선(또는 드래그 선택) 원문, 지문 `em`은 `*…*`로 보존. 참고용으로만 보관, recap에 안 들어감. manual은 `null` (plan.md 4장 6번) |
 | `tag` | `인물` \| `관계` \| `사건` \| `약속` \| `설정` \| `기타` (기본 `사건`) |
 | `speaker` | 화자 이름, 못 찾으면 `null` |
+| `speakerAvatar` | 핀일 때 말풍선 아바타 `img`의 http(s) 주소, 없으면 `null` (manual·내레이터 포함). 패널 `<img>` 표시에만 사용, 못 불러오면 이름 첫 글자 원형 (CLAUDE.md 2장 2번 예외) |
 | `source` | `pin` \| `manual` |
 | `messageId` | 핀일 때 말풍선 `[id^="message-MESSAGE-"]`의 id (중복 핀 방지). manual은 `null` |
 | `selected` | 기억 상기에 넣을지 (체크박스) |
