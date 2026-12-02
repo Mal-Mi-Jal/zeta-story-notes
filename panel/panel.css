@@ -376,6 +376,45 @@ textarea:focus-visible {
   line-height: 1.45;
 }
 
+.sn-onboarding-tips {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--sn-surface-2);
+}
+
+.sn-onboarding-tips-title {
+  margin: 0 0 6px;
+  font-size: var(--sn-fs-caption);
+  font-weight: 600;
+  color: var(--sn-text);
+}
+
+.sn-onboarding-tips-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: var(--sn-fs-caption);
+  color: var(--sn-text-2);
+  line-height: 1.45;
+}
+
+.sn-onboarding-example {
+  margin: 8px 0 0;
+  padding: 7px 9px;
+  border-radius: var(--sn-radius-btn);
+  background: var(--sn-bg);
+  font-size: var(--sn-fs-caption);
+  line-height: 1.45;
+  color: var(--sn-text-2);
+}
+
+.sn-onboarding-example strong {
+  color: var(--sn-text);
+  font-weight: 600;
+}
+
 .sn-onboarding-foot {
   display: flex;
   justify-content: flex-end;
