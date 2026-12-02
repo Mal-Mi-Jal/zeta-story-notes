@@ -90,3 +90,8 @@ test('입력 배열을 바꾸지 않음', () => {
   buildRecap(notes);
   assert.deepEqual(notes, copy);
 });
+
+test('maxChars 0·음수는 기본값(300)으로', () => {
+  assert.equal(buildRecap([note('가.', '사건')], { maxChars: 0 }).overLimit, false);
+  assert.equal(buildRecap([note('가.', '사건')], { maxChars: -1 }).overLimit, false);
+});

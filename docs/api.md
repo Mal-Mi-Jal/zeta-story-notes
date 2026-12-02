@@ -85,7 +85,7 @@ const hints = getHints(editedText, { noteCount: picked.length, maxChars: setting
 //   NEGATIVE where='하지 마' 등 찾은 표현 · TOO_LONG where='312/300자' · REPEAT where='하린' · TOO_MANY where='7개 선택'
 const shown = `${countChars(editedText)} / ${settings.recapMaxChars}자`;  // 글자 수 표시
 ```
-- **인자 이름은 `noteCount`** (selectedCount 아님). 잘못된 인자(null·NaN)는 기본값으로 처리.
+- **인자 이름은 `noteCount`** (selectedCount 아님). 잘못된 인자(null·NaN, maxChars 0·음수)는 기본값으로 처리.
 - **글자 수는 `guide.js`의 `countChars` 하나만** 쓴다 (이모지·결합 문자 1자 = 사용자 체감). `textarea.value.length` 금지. recap의 `length`도 같은 기준.
 - **고정 팁은 `guide.js`의 `FIXED_TIPS` 하나만** (패널 HTML에 직접 쓰지 않는다). "보내는 것도 대화 1턴" 안내 포함.
 - 함수 이름은 위 그대로 정적 `import` (후보 이름 찾기·임시 함수 폴백 없이).

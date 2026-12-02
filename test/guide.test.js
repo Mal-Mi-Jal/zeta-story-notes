@@ -129,3 +129,34 @@ test('잘못된 인자 방어: opts null·NaN', () => {
 test('고정 팁에 "대화 1턴" 안내 포함 (plan.md 4장 4번)', () => {
   assert.ok(FIXED_TIPS[2].includes('보내는 것도 대화 1턴'));
 });
+
+// ---- 3차 (Gemini 3단계 검토 반영) ----
+test('NEGATIVE: ~·…로 끝난 앞 노트의 이유가 뒤 노트에 번지지 않음', () => {
+  for (const end of ['~', '…']) {
+    const r = buildRecap([
+      { text: `하린은 단 음식을 싫어해 웃었다${end}`, tag: '인물' },
+      { text: '하린은 반말을 하지 않는다', tag: '약속' },
+    ]);
+    assert.deepEqual(codes(getHints(r.text)), ['NEGATIVE'], end);
+  }
+});
+
+test('NEGATIVE: 대해서·관해서·위해서·따라서는 이유로 치지 않음', () => {
+  for (const w of ['대해서', '관해서', '위해서', '따라서']) {
+    assert.deepEqual(codes(getHints(`하린은 그 일에 ${w} 말하지 않는다.`)), ['NEGATIVE'], w);
+  }
+});
+
+test('REPEAT: 같은 조사가 3번이어도 where는 원형(하린은 → 하린)', () => {
+  assert.equal(getHints('하린은 웃었다. 하린은 걸었다. 하린은 말했다.')[0].where, '하린');
+  assert.equal(getHints('하린을 봤다. 하린을 불렀다. 하린을 따랐다.')[0].where, '하린');
+});
+
+test('maxChars 0·음수는 기본값(300)으로', () => {
+  assert.deepEqual(getHints('가나', { maxChars: 0 }), []);
+  assert.deepEqual(getHints('가나', { maxChars: -5 }), []);
+});
+
+test('고정 팁은 정책을 단정하지 않음 ("하루 턴 제한이 있어요" X)', () => {
+  assert.ok(!FIXED_TIPS[2].includes('제한이 있어요'));
+});
