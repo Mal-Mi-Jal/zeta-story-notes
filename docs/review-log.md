@@ -91,3 +91,7 @@
 ### 2026-12-02 · `docs/dom-notes.md` 보완 요청 (`isUserMessage` 판별 기준)
 
 - `src/zeta-dom.js`에 `isUserMessage(messageEl)` 추가: Tailwind 클래스에 의존하지 않고 (1) 아바타(`img.rounded-full`)가 본문(`.chat`)보다 오른쪽에 있는지, (2) 본문(`.chat`) 가로 중심이 대화 목록(`[role="log"][aria-label="Chat messages"]`) 가로 중심보다 오른쪽인지로 유저 말풍선을 판별합니다. 유저 말풍선이면 📌 버튼을 왼쪽 위(`left: 8px`)에 배치합니다. `docs/dom-notes.md`의 유저 말풍선 절에 이 판별 기준 보완을 요청합니다.
+
+### 2026-12-02 · `docs/api.md` 필드 추가 요청 (`blockIndex`)
+
+- **노트 `blockIndex` 필드 추가 요청 (`docs/api.md` 2장)**: AI 응답 1턴(`messageId` 1개) 안에 지문·여러 화자 말풍선이 함께 들어가는 경우 블록마다 📌를 붙이기 위해 `blockIndex: number | null` 필드를 추가했습니다(`pin`일 때 0부터 시작하는 블록 순번, `manual`은 `null`). 중복 핀 판정은 `messageId + blockIndex + text` 기준으로 동작합니다.

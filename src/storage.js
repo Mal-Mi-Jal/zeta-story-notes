@@ -119,10 +119,18 @@ export function addNote(roomId, input, options = {}) {
       source === 'pin' && typeof input?.messageId === 'string' && input.messageId
         ? input.messageId
         : null;
+    const blockIndex =
+      source === 'pin' && Number.isInteger(input?.blockIndex) && input.blockIndex >= 0
+        ? input.blockIndex
+        : null;
 
     if (source === 'pin' && messageId) {
+      const targetBlock = blockIndex ?? 0;
       const duplicate = data.notes.find(
-        (n) => n.messageId === messageId && n.text === text
+        (n) =>
+          n.messageId === messageId &&
+          (n.blockIndex ?? 0) === targetBlock &&
+          n.text === text
       );
       if (duplicate) {
         return { added: false, reason: 'DUPLICATE', note: duplicate };
@@ -152,6 +160,7 @@ export function addNote(roomId, input, options = {}) {
       speakerAvatar,
       source,
       messageId,
+      blockIndex,
       selected: Boolean(input?.selected),
       createdAt: new Date().toISOString(),
     };
