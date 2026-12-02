@@ -4,7 +4,11 @@
   "version": "0.1.0",
   "description": "zeta 대화의 중요한 문장을 핀으로 모아 두고, 기억 상기 문장으로 입력칸에 다시 넣도록 돕습니다. 대화 내용은 이 브라우저 밖으로 나가지 않습니다.",
   "minimum_chrome_version": "116",
-  "permissions": ["storage", "sidePanel", "tabs"],
+  "permissions": [
+    "storage",
+    "sidePanel",
+    "tabs"
+  ],
   "background": {
     "service_worker": "src/background.js",
     "type": "module"
@@ -17,15 +21,37 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://frame.pingpong.ai/*"],
-      "js": ["src/zeta-dom.js", "src/content.js"],
+      "matches": [
+        "https://frame.pingpong.ai/*"
+      ],
+      "js": [
+        "src/entry-frame.js"
+      ],
       "all_frames": true,
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://zeta-ai.io/*"],
-      "js": ["src/room-id.js"],
+      "matches": [
+        "https://zeta-ai.io/*"
+      ],
+      "js": [
+        "src/entry-page.js"
+      ],
       "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "src/content.js",
+        "src/zeta-dom.js",
+        "src/storage.js",
+        "src/room-id.js"
+      ],
+      "matches": [
+        "https://frame.pingpong.ai/*",
+        "https://zeta-ai.io/*"
+      ]
     }
   ]
 }
