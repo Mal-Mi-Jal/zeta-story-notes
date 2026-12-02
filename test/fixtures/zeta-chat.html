@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>zeta 대화 화면 구조 테스트용 가짜 조각</title>
+</head>
+<body>
+  <!-- 실제 대화 로그·개인정보·프로필 이미지 주소 없음. docs/dom-notes.md(2026-12-02) 구조만 재현 -->
+  <header>
+    <div data-testid="chat-header-profile">
+      <span>하린과 대학 축제</span>
+    </div>
+  </header>
+
+  <main>
+    <div role="log" aria-label="Chat messages">
+      <!-- 인트로 블록: 핀 대상 제외 -->
+      <div data-key="intro-info" data-index="0">
+        <div class="chat">
+          <p>가상의 테스트 플롯 소개 문구입니다.</p>
+        </div>
+      </div>
+
+      <!-- 내레이터(지문) 말풍선: 아바타 없음, em 지문 -->
+      <div data-key="message-101" data-index="1">
+        <div id="message-MESSAGE-101">
+          <div class="chat">
+            <p><em>가을 바람이 캠퍼스 광장을 스쳐 지나갔다.</em></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 캐릭터 말풍선: 아바타 + 화자 이름 + 지문(em)과 대사 혼합 -->
+      <div data-key="message-102" data-index="2">
+        <div id="message-MESSAGE-102">
+          <img class="rounded-full" alt="캐릭터 아바타" src="" />
+          <span class="caption1">하린</span>
+          <div class="chat">
+            <p><em>도서관 앞 분수대를 가리키며 웃었다.</em></p>
+            <p>내일 저녁 6시에 여기서 만나 축제 부스 준비해요.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 이미지 전용 메시지: 핀 대상 제외 -->
+      <div data-key="message-103" data-index="3">
+        <div id="message-MESSAGE-103">
+          <button type="button" aria-label="View image">
+            <img class="rounded-12" alt="가짜 장면 이미지" src="" />
+          </button>
+        </div>
+      </div>
+
+      <!-- 아바타 없는 말풍선: 화자 이름 null 처리 확인 -->
+      <div data-key="message-104" data-index="4">
+        <div id="message-MESSAGE-104">
+          <div class="chat">
+            <p>좋아요, 내일 6시에 도서관 앞에서 뵐게요.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer data-testid="chat-bottom-dock">
+    <div data-testid="composer-input-box">
+      <textarea name="message" aria-label="내용 입력하기" placeholder="내용 입력하기"></textarea>
+      <button type="button" data-testid="chat-send-button" aria-label="Send">보내기</button>
+    </div>
+  </footer>
+</body>
+</html>
