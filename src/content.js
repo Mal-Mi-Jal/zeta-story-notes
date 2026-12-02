@@ -481,17 +481,20 @@ function openTagPopover(anchorBtn, messageEl, selectedText) {
 
   popover.appendChild(head);
 
-  const form = document.createElement('form');
+  // 주의: 대화 iframe은 sandbox에 allow-forms가 없어 <form>/submit이 차단된다.
+  // 일반 div + button(type="button") click + keydown으로만 처리한다.
+  const body = document.createElement('div');
+  body.className = 'sn-popover-body';
 
   const label = document.createElement('label');
   label.className = 'sn-popover-label';
   label.textContent = '기억할 한 줄';
-  form.appendChild(label);
+  body.appendChild(label);
 
   const hint = document.createElement('p');
   hint.className = 'sn-popover-hint';
   hint.textContent = '대사 대신 사실 한 줄로 적어 주세요 (예: 아이리엘은 교장이다)';
-  form.appendChild(hint);
+  body.appendChild(hint);
 
   const input = document.createElement('textarea');
   input.className = 'sn-popover-input';
@@ -499,13 +502,13 @@ function openTagPopover(anchorBtn, messageEl, selectedText) {
   input.value = initialFact;
   input.placeholder = '예: 아이리엘은 교장이다';
   input.setAttribute('aria-label', '기억할 한 줄');
-  form.appendChild(input);
+  body.appendChild(input);
 
   if (fullQuote) {
     const preview = document.createElement('p');
     preview.className = 'sn-popover-preview';
     preview.textContent = speaker ? `원문 (${speaker}): ${fullQuote}` : `원문: ${fullQuote}`;
-    form.appendChild(preview);
+    body.appendChild(preview);
   }
 
   const tagsWrap = document.createElement('div');
@@ -537,7 +540,7 @@ function openTagPopover(anchorBtn, messageEl, selectedText) {
     tagsWrap.appendChild(chip);
   }
   updateChipSelection();
-  form.appendChild(tagsWrap);
+  body.appendChild(tagsWrap);
 
   const actions = document.createElement('div');
   actions.className = 'sn-popover-actions';
@@ -549,13 +552,13 @@ function openTagPopover(anchorBtn, messageEl, selectedText) {
   cancelBtn.addEventListener('click', closePopover);
 
   const saveBtn = document.createElement('button');
-  saveBtn.type = 'submit';
+  saveBtn.type = 'button';
   saveBtn.className = 'sn-popover-btn sn-popover-btn-save';
   saveBtn.textContent = '저장';
 
   actions.appendChild(cancelBtn);
   actions.appendChild(saveBtn);
-  form.appendChild(actions);
+  body.appendChild(actions);
 
   const submitSave = async () => {
     const factLine = input.value.trim();
@@ -583,8 +586,7 @@ function openTagPopover(anchorBtn, messageEl, selectedText) {
     }
   };
 
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
+  saveBtn.addEventListener('click', () => {
     submitSave();
   });
 
@@ -595,7 +597,7 @@ function openTagPopover(anchorBtn, messageEl, selectedText) {
     }
   });
 
-  popover.appendChild(form);
+  popover.appendChild(body);
   document.body.appendChild(popover);
   activePopover = popover;
 
