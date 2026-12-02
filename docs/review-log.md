@@ -37,3 +37,15 @@
 | 낮음 | src/recap.js:39-40, src/guide.js:68-75, docs/api.md:79-81 | `recap.js`와 `guide.js`는 글자 수를 `[...text].length`(코드 포인트)로 세는데, `getHints()`는 계산한 글자 수·`overLimit`을 돌려주지 않고 `TOO_LONG`·`TOO_MANY`의 `where`도 `null`임. 패널이 편집칸에서 `textarea.value.length`(UTF-16)로 글자 수를 표시하면 이모지가 있을 때 화면 숫자와 `TOO_LONG` 판정이 어긋남(`countChars` 헬퍼 export 또는 `where` 제공 시 패널과 기준 일치) | `const t = '📌'.repeat(151)` → `t.length === 302`이지만 `getHints(t, { maxChars: 300 })` → `[]` |
 | 낮음 | src/guide.js:29, 40-45 | `PARTICLES`에 복합 조사(`과는`, `와는`, `에서는`, `으로는`, `에게는`)가 없고 1회만 제거해 `"하린과는"`이 `"하린과"`로 남아 반복 횟수에서 빠짐. 반대로 1글자 조사(`이`, `가`, `도` 등)가 일반 3글자 명사 끝 글자도 잘라내어 `where`에 잘린 말이 뜸 | `getHints('하린과는 친하다. 하린은 웃었다. 하린이 왔다.')` → `[]`(3회 미감지). `getHints('고양이 봤다. 고양이 좋다. 고양이 간식.')` → `where: '고양'` |
 | 낮음 | src/recap.js:30-31, src/guide.js:64 | `buildRecap(undefined)` / `buildRecap([], null)` / `getHints('테스트', null)`처럼 잘못된 인자가 들어올 때 방어 없이 `TypeError` 발생(`guide.js:69`가 `text`를 `String(text ?? '')`로 방어한 것과 비일관). `maxChars`가 `NaN`일 때 폴백도 없음 | Node에서 `buildRecap(undefined)` 또는 `getHints('가', null)` 호출 시 예외 발생 |
+
+### 2026-12-02 · 3단계 교차 검토 `manifest.json`, `src/entry-*.js`, `src/recap.js`, `src/guide.js`, `test/` (`Mal-Mi-Jal/claudeBranch` `03a43b6`)
+
+1차 지적 사항(ES 모듈 로딩, `countChars`, `FIXED_TIPS`, `ROOM_INFO` 덮어쓰기, `tabs.onActivated`, 인자 방어 등) 모두 반영 확인. 규칙 점검(`CLAUDE.md` 2장): 자동 전송·외부 네트워크·`host_permissions`·실제 대화 로그 없음, `web_accessible_resources` 대상이 `frame.pingpong.ai`·`zeta-ai.io`로 최소 한정됨.
+
+| 심각도 | 파일:줄 | 무엇이 문제 | 어떻게 재현 |
+|---|---|---|---|
+| 중간 | src/recap.js:10, 23, src/guide.js:46 | `recap.js:10`의 `TERMINALS`에는 `~`·`…`가 들어 있어 해당 문자로 끝나는 노트에 마침표를 안 붙이는데, `guide.js:46`은 `/[.!?。\n]+/`로만 문장을 쪼갬. 앞 노트가 `~`·`…`로 끝나고 이유 표현을 포함하면 뒤 노트가 한 문장으로 붙어 부정형(`않는다`) 힌트가 누락됨 | `const r = buildRecap([{ text: '하린은 단 걸 싫어해서~', tag: '인물' }, { text: '반말을 하지 않는다.', tag: '약속' }]); getHints(r.text)` → `[]` (`…`도 동일) |
+| 중간 | src/guide.js:38-39 | `REASON_RE`의 `해서`·`라서`가 이유와 무관한 흔한 표현(`대해서`, `관해서`, `위해서`, `향해서`, `따라서`)에도 매칭되어 `않는다` 부정형 힌트가 누락됨 | `getHints('하린은 과거에 대해서 말하지 않는다.')` → `[]`, `getHints('하린은 규칙에 따라서 말하지 않는다.')` → `[]` |
+| 낮음 | src/guide.js:12 | `FIXED_TIPS[2]`의 `"웹 무료는 하루 턴 제한이 있어요"`는 출처·확인 시점 없는 zeta 정책 단정 표현(`CLAUDE.md` 2장 7번). `"보내는 것도 대화 1턴을 써요"` 또는 `"무료 사용량은 턴 제한이 있을 수 있어요"` 정도로 완화 권장 | `FIXED_TIPS[2]` 문구 확인 |
+| 낮음 | src/guide.js:65-77 | `mostRepeated()`가 횟수 동률 시 더 긴 후보를 고르기 때문에 같은 조사가 3번 반복되면 원형(`하린`) 대신 조사가 붙은 표현(`하린은`)이 `where`로 반환됨 | `getHints('하린은 웃었다. 하린은 걸었다. 하린은 말했다.')` → `where: '하린은'` |
+| 낮음 | src/recap.js:38, src/guide.js:88 | `Number.isFinite(opts?.maxChars)`만 확인해 `0`이나 음수가 들어와도 `DEFAULT_MAX_CHARS`로 폴백하지 않고 모든 문장을 초과(`2/0자`)로 판정함(`> 0` 조건 필요) | `buildRecap([{ text: '가.', tag: '사건' }], { maxChars: 0 }).overLimit` → `true`, `getHints('가.', { maxChars: 0 })[0].where` → `'2/0자'` |
