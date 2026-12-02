@@ -28,6 +28,7 @@
       "speakerAvatar": "https://…(zeta 화면의 아바타 img 주소)",
       "source": "pin",
       "messageId": "message-MESSAGE-…",
+      "blockIndex": 0,
       "selected": true,
       "createdAt": "2026-12-03T10:00:00+09:00"
     }
@@ -45,6 +46,7 @@
 | `speakerAvatar` | 핀일 때 말풍선 아바타 `img`의 http(s) 주소, 없으면 `null` (manual·내레이터 포함). 패널 `<img>` 표시에만 사용, 못 불러오면 이름 첫 글자 원형 (CLAUDE.md 2장 2번 예외) |
 | `source` | `pin` \| `manual` |
 | `messageId` | 핀일 때 말풍선 `[id^="message-MESSAGE-"]`의 id (중복 핀 방지). manual은 `null` |
+| `blockIndex` | 핀일 때 한 턴(`messageId` 1개) 안의 블록 순번(지문·화자 말풍선별, 0부터). manual은 `null`. 중복 핀 판정은 `messageId` + `blockIndex`(없으면 0) + `text` |
 | `selected` | 기억 상기에 넣을지 (체크박스) |
 | `createdAt` | ISO 8601 |
 | 배열 순서 | 패널에서 드래그한 순서 = recap의 같은 태그 안 순서 |
