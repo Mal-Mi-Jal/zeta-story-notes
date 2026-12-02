@@ -258,7 +258,7 @@ function injectStyles() {
 // 토스트 (docs/design-notes.md: 아래 중앙, --sn-surface, 14px, 1.5초)
 // ============================================================================
 
-function showToast(message) {
+function showToast(message, durationMs = 1500) {
   if (!toastEl) {
     toastEl = document.createElement('div');
     toastEl.className = 'sn-toast';
@@ -272,21 +272,38 @@ function showToast(message) {
   toastTimer = setTimeout(() => {
     if (toastEl) toastEl.hidden = true;
     toastTimer = null;
-  }, 1500);
+  }, durationMs);
+}
+
+function isContextInvalidatedError(err) {
+  const msg = String(err?.message ?? err ?? '');
+  return msg.includes('Extension context invalidated');
+}
+
+function handleSaveError(label, err) {
+  if (isContextInvalidatedError(err)) {
+    showToast('확장 프로그램이 업데이트됐어요. 페이지를 새로고침해 주세요', 3000);
+    return;
+  }
+  console.error(`[이야기 노트] ${label}`, err);
+  showToast('노트를 저장하지 못했어요', 2500);
 }
 
 // ============================================================================
 // 방 정보 & 핀 상태 동기화
 // ============================================================================
 
-async function fetchCurrentRoom() {
+async function fetchCurrentRoom({ throwOnError = false } = {}) {
   try {
     const info = await chrome.runtime.sendMessage({ type: 'GET_ROOM' });
     if (info && info.roomId) {
       await applyRoomId(info.roomId);
     }
-  } catch {
-    // background 준비 전이면 이후 ROOM_CHANGED로 동기화
+  } catch (err) {
+    if (throwOnError) throw err;
+    if (!isContextInvalidatedError(err)) {
+      console.error('[이야기 노트] 방 정보 조회 실패', err);
+    }
   }
 }
 
@@ -331,8 +348,11 @@ async function refreshPinnedSet() {
     pinnedMessageIds = new Set(
       data.notes.map((n) => n.messageId).filter((id) => typeof id === 'string' && id)
     );
-  } catch {
+  } catch (err) {
     pinnedMessageIds = new Set();
+    if (!isContextInvalidatedError(err)) {
+      console.error('[이야기 노트] 핀 상태 불러오기 실패', err);
+    }
   }
   updateAllPinButtons();
 }
@@ -353,13 +373,33 @@ function reportRoomTitleIfNeeded() {
   lastSentTitle = title;
 
   try {
-    chrome.runtime
-      .sendMessage({ type: 'ROOM_INFO', roomId: currentRoomId, roomTitle: title })
-      .catch?.(() => {});
-  } catch {
-    // 무시
+    const sendPromise = chrome.runtime.sendMessage({
+      type: 'ROOM_INFO',
+      roomId: currentRoomId,
+      roomTitle: title,
+    });
+    sendPromise?.catch?.((err) => {
+      if (!isContextInvalidatedError(err)) {
+        console.error('[이야기 노트] 방 제목 전달 실패', err);
+      }
+    });
+  } catch (err) {
+    if (!isContextInvalidatedError(err)) {
+      console.error('[이야기 노트] 방 제목 전달 실패', err);
+    }
   }
-  syncRoomTitle(currentRoomId, title).catch(() => {});
+
+  try {
+    syncRoomTitle(currentRoomId, title).catch((err) => {
+      if (!isContextInvalidatedError(err)) {
+        console.error('[이야기 노트] 방 제목 저장 실패', err);
+      }
+    });
+  } catch (err) {
+    if (!isContextInvalidatedError(err)) {
+      console.error('[이야기 노트] 방 제목 저장 실패', err);
+    }
+  }
 }
 
 // ============================================================================
@@ -524,14 +564,23 @@ function openTagPopover(anchorBtn, messageEl, selectedText) {
       input.focus();
       return;
     }
-    await handleSavePin({
-      text: factLine,
-      quote: fullQuote,
-      tag: selectedTag,
-      speaker,
-      messageId,
-    });
-    closePopover();
+    saveBtn.disabled = true;
+    try {
+      const saved = await handleSavePin({
+        text: factLine,
+        quote: fullQuote,
+        tag: selectedTag,
+        speaker,
+        messageId,
+      });
+      if (saved) {
+        closePopover();
+      }
+    } catch (err) {
+      handleSaveError('핀 저장 처리 실패', err);
+    } finally {
+      saveBtn.disabled = false;
+    }
   };
 
   form.addEventListener('submit', (e) => {
@@ -571,39 +620,47 @@ function openTagPopover(anchorBtn, messageEl, selectedText) {
 }
 
 async function handleSavePin({ text, quote, tag, speaker, messageId }) {
-  if (!currentRoomId) {
-    await fetchCurrentRoom();
-  }
-  if (!currentRoomId) {
-    showToast('대화방을 확인하는 중이에요. 잠시 후 다시 눌러 주세요');
-    return;
-  }
+  try {
+    if (!currentRoomId) {
+      await fetchCurrentRoom({ throwOnError: true });
+    }
+    if (!currentRoomId) {
+      showToast('대화방을 확인하는 중이에요. 잠시 후 다시 눌러 주세요');
+      return false;
+    }
 
-  const roomTitle = getRoomTitle();
-  const safeRoomTitle =
-    staleTitleFromPrevRoom && roomTitle === staleTitleFromPrevRoom ? null : roomTitle;
-  const res = await addNote(
-    currentRoomId,
-    {
-      text,
-      quote,
-      tag,
-      speaker,
-      source: 'pin',
-      messageId,
-      selected: false, // 모르는 새 선택이 5개를 넘지 않도록 사용자가 패널에서 선택
-    },
-    { roomTitle: safeRoomTitle }
-  );
+    const roomTitle = getRoomTitle();
+    const safeRoomTitle =
+      staleTitleFromPrevRoom && roomTitle === staleTitleFromPrevRoom ? null : roomTitle;
+    const res = await addNote(
+      currentRoomId,
+      {
+        text,
+        quote,
+        tag,
+        speaker,
+        source: 'pin',
+        messageId,
+        selected: false, // 모르는 새 선택이 5개를 넘지 않도록 사용자가 패널에서 선택
+      },
+      { roomTitle: safeRoomTitle }
+    );
 
-  if (res.added) {
-    if (messageId) pinnedMessageIds.add(messageId);
-    updateAllPinButtons();
-    showToast('노트에 저장됨');
-  } else if (res.reason === 'DUPLICATE') {
-    showToast('이미 같은 내용으로 저장된 말풍선이에요');
-  } else {
+    if (res.added) {
+      if (messageId) pinnedMessageIds.add(messageId);
+      updateAllPinButtons();
+      showToast('노트에 저장됨');
+      return true;
+    }
+    if (res.reason === 'DUPLICATE') {
+      showToast('이미 같은 내용으로 저장된 말풍선이에요');
+      return false;
+    }
     showToast('노트를 저장하지 못했어요');
+    return false;
+  } catch (err) {
+    handleSaveError('핀 저장 실패', err);
+    return false;
   }
 }
 
@@ -700,34 +757,74 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  if (!msg || typeof msg.type !== 'string') return false;
+try {
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (!msg || typeof msg.type !== 'string') return false;
 
-  if (msg.type === 'ROOM_CHANGED') {
-    applyRoomId(msg.roomId).catch(() => {});
+    if (msg.type === 'ROOM_CHANGED') {
+      applyRoomId(msg.roomId).catch((err) => {
+        if (!isContextInvalidatedError(err)) {
+          console.error('[이야기 노트] 방 변경 반영 실패', err);
+        }
+      });
+      return false;
+    }
+
+    if (msg.type === 'FILL_INPUT') {
+      try {
+        // 입력칸도 대화 목록도 없는 보조 iframe이면 응답하지 않아 실제 대화 프레임의 응답이 채택되게 한다.
+        const hasInput = Boolean(getComposerInput());
+        if (!hasInput && !getChatLog()) return false;
+
+        // 입력칸에 채우기만 한다. 보내기 버튼은 절대 누르지 않는다.
+        const result = fillComposerInput(msg.text);
+        sendResponse(result);
+      } catch (err) {
+        if (isContextInvalidatedError(err)) {
+          showToast('확장 프로그램이 업데이트됐어요. 페이지를 새로고침해 주세요', 3000);
+        } else {
+          console.error('[이야기 노트] 입력칸 채우기 실패', err);
+          showToast('입력칸에 채우지 못했어요', 2500);
+        }
+        try {
+          sendResponse({ ok: false, reason: 'ERROR' });
+        } catch {
+          // 응답 채널이 이미 닫힌 경우 무시
+        }
+      }
+      return false;
+    }
+
     return false;
+  });
+} catch (err) {
+  if (!isContextInvalidatedError(err)) {
+    console.error('[이야기 노트] 메시지 리스너 등록 실패', err);
   }
+}
 
-  if (msg.type === 'FILL_INPUT') {
-    // 입력칸도 대화 목록도 없는 보조 iframe이면 응답하지 않아 실제 대화 프레임의 응답이 채택되게 한다.
-    const hasInput = Boolean(getComposerInput());
-    if (!hasInput && !getChatLog()) return false;
-
-    // 입력칸에 채우기만 한다. 보내기 버튼은 절대 누르지 않는다.
-    const result = fillComposerInput(msg.text);
-    sendResponse(result);
-    return false;
+try {
+  onStorageChanged((changes) => {
+    try {
+      if (!currentRoomId) return;
+      if (changes[roomKey(currentRoomId)]) {
+        refreshPinnedSet().catch((err) => {
+          if (!isContextInvalidatedError(err)) {
+            console.error('[이야기 노트] 저장소 변경 반영 실패', err);
+          }
+        });
+      }
+    } catch (err) {
+      if (!isContextInvalidatedError(err)) {
+        console.error('[이야기 노트] 저장소 변경 처리 실패', err);
+      }
+    }
+  });
+} catch (err) {
+  if (!isContextInvalidatedError(err)) {
+    console.error('[이야기 노트] 저장소 리스너 등록 실패', err);
   }
-
-  return false;
-});
-
-onStorageChanged((changes) => {
-  if (!currentRoomId) return;
-  if (changes[roomKey(currentRoomId)]) {
-    refreshPinnedSet().catch(() => {});
-  }
-});
+}
 
 // ============================================================================
 // 초기화
