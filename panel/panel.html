@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>이야기 노트</title>
+  <link rel="stylesheet" href="./panel.css" />
+</head>
+<body>
+  <div class="sn-app">
+    <!-- 상단 헤더: 방 이름 · 노트 수 · 빠른 액션 -->
+    <header class="sn-header">
+      <div class="sn-header-info">
+        <div class="sn-title-row">
+          <h1 id="room-title" class="sn-room-title">하린과 대학 축제</h1>
+          <span id="note-count-badge" class="sn-count-badge">노트 0개</span>
+        </div>
+        <p class="sn-header-sub">이야기 노트 · 이 대화방 전용</p>
+      </div>
+      <div class="sn-header-actions">
+        <button
+          type="button"
+          id="btn-toggle-add"
+          class="sn-icon-btn"
+          title="직접 메모 추가"
+          aria-label="직접 메모 추가"
+          aria-expanded="false"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          id="btn-open-onboarding"
+          class="sn-icon-btn"
+          title="처음 사용 안내 보기"
+          aria-label="처음 사용 안내 보기"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8" fill="none" />
+            <path d="M9.6 9.5a2.4 2.4 0 0 1 4.6.8c0 1.5-2.2 1.9-2.2 3.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none" />
+            <circle cx="12" cy="17" r="1" fill="currentColor" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          id="btn-open-settings"
+          class="sn-icon-btn"
+          title="설정 열기"
+          aria-label="설정 열기"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8" fill="none" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 태그 탭 -->
+    <nav class="sn-tabs-wrap" aria-label="노트 태그 필터">
+      <div id="tag-tabs" class="sn-tabs" role="tablist"></div>
+    </nav>
+
+    <!-- 메인 스크롤 영역 -->
+    <main class="sn-main">
+      <!-- 처음 사용 3단계 안내 카드 (plan.md 4장 5번) -->
+      <section id="onboarding-card" class="sn-onboarding" aria-label="처음 사용 안내">
+        <div class="sn-onboarding-head">
+          <div class="sn-onboarding-title-wrap">
+            <span class="sn-onboarding-badge">시작 안내</span>
+            <h2 class="sn-onboarding-title">3단계로 기억을 이어 가세요</h2>
+          </div>
+          <button
+            type="button"
+            id="btn-close-onboarding"
+            class="sn-icon-btn sn-icon-btn-sm"
+            title="안내 닫기"
+            aria-label="안내 닫기"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" />
+            </svg>
+          </button>
+        </div>
+        <ol class="sn-onboarding-steps">
+          <li class="sn-onboarding-step">
+            <span class="sn-step-num" aria-hidden="true">1</span>
+            <div class="sn-step-body">
+              <strong>말풍선의 📌로 모으기</strong>
+              <p>중요한 대사나 설정 위에 마우스를 올려 📌 버튼으로 저장해요.</p>
+            </div>
+          </li>
+          <li class="sn-onboarding-step">
+            <span class="sn-step-num" aria-hidden="true">2</span>
+            <div class="sn-step-body">
+              <strong>패널에서 고르고 고치기</strong>
+              <p>태그별로 정리하고, 다시 알려 줄 노트만 체크하거나 순서를 바꿔요.</p>
+            </div>
+          </li>
+          <li class="sn-onboarding-step">
+            <span class="sn-step-num" aria-hidden="true">3</span>
+            <div class="sn-step-body">
+              <strong>[기억 상기]로 입력칸에 넣고 직접 보내기</strong>
+              <p>미리보기를 다듬어 입력칸에 채운 뒤, 내용을 확인하고 직접 보내요.</p>
+            </div>
+          </li>
+        </ol>
+        <div class="sn-onboarding-foot">
+          <button type="button" id="btn-dismiss-onboarding" class="sn-text-btn">
+            다시 보지 않기
+          </button>
+        </div>
+      </section>
+
+      <!-- 직접 메모 추가 폼 -->
+      <section id="add-note-panel" class="sn-add-form" hidden aria-label="직접 메모 추가">
+        <div class="sn-add-form-head">
+          <h2 class="sn-section-title">직접 메모 추가</h2>
+          <button
+            type="button"
+            id="btn-cancel-add-x"
+            class="sn-icon-btn sn-icon-btn-sm"
+            title="메모 입력 닫기"
+            aria-label="메모 입력 닫기"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" />
+            </svg>
+          </button>
+        </div>
+        <form id="add-note-form" class="sn-form-body">
+          <label class="sn-field-label" for="new-note-text">내용</label>
+          <textarea
+            id="new-note-text"
+            class="sn-textarea"
+            rows="3"
+            placeholder="예: 유저는 25세 여성이고, 하린과 존댓말을 쓴다."
+            required
+          ></textarea>
+
+          <div class="sn-field-group">
+            <span class="sn-field-label">태그</span>
+            <div id="new-note-tags" class="sn-tag-picker" role="radiogroup" aria-label="새 메모 태그 선택"></div>
+          </div>
+
+          <div class="sn-field-group">
+            <label class="sn-field-label" for="new-note-speaker">화자 (선택)</label>
+            <input
+              id="new-note-speaker"
+              type="text"
+              class="sn-input"
+              maxlength="30"
+              placeholder="예: 하린, 유저 (비워 두면 표시 안 함)"
+            />
+          </div>
+
+          <div class="sn-form-actions">
+            <button type="button" id="btn-cancel-add" class="sn-btn sn-btn-secondary">취소</button>
+            <button type="submit" class="sn-btn sn-btn-accent-sm">노트 추가</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- 선택 현황 및 빠른 도구 바 -->
+      <div class="sn-list-toolbar">
+        <span id="selection-summary" class="sn-selection-summary">0개 선택됨</span>
+        <div class="sn-toolbar-actions">
+          <button type="button" id="btn-select-all" class="sn-text-btn">전체 선택</button>
+          <span class="sn-dot-sep" aria-hidden="true">·</span>
+          <button type="button" id="btn-clear-selection" class="sn-text-btn">선택 해제</button>
+          <span class="sn-dot-sep" aria-hidden="true">·</span>
+          <button type="button" id="btn-inline-add" class="sn-text-btn sn-text-btn-accent">+ 메모 추가</button>
+        </div>
+      </div>
+
+      <!-- 노트 목록 -->
+      <ul id="note-list" class="sn-note-list" aria-label="저장된 이야기 노트 목록"></ul>
+
+      <!-- 빈 상태 -->
+      <div id="empty-state" class="sn-empty" hidden>
+        <p id="empty-state-message" class="sn-empty-msg">아직 저장된 노트가 없어요.</p>
+        <p class="sn-empty-sub">대화 말풍선의 📌 버튼을 누르거나 직접 메모를 추가해 보세요.</p>
+        <button type="button" id="btn-empty-add" class="sn-btn sn-btn-secondary sn-empty-btn">
+          + 직접 메모 추가
+        </button>
+      </div>
+    </main>
+
+    <!-- 하단 고정 [기억 상기] 버튼 -->
+    <footer class="sn-footer">
+      <button type="button" id="btn-open-recap" class="sn-btn-primary">
+        기억 상기 (0개 선택)
+      </button>
+    </footer>
+  </div>
+
+  <!-- 기억 상기 미리보기 + 가이드 시트 -->
+  <div id="recap-backdrop" class="sn-backdrop" hidden>
+    <section
+      class="sn-sheet"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="recap-sheet-title"
+    >
+      <div class="sn-sheet-head">
+        <div class="sn-sheet-title-wrap">
+          <h2 id="recap-sheet-title" class="sn-sheet-title">기억 상기 미리보기</h2>
+          <span id="recap-selected-pill" class="sn-count-badge">0개 선택</span>
+        </div>
+        <div class="sn-sheet-head-actions">
+          <button
+            type="button"
+            id="btn-reset-recap"
+            class="sn-icon-btn sn-icon-btn-sm"
+            title="선택한 노트로 문장 다시 만들기"
+            aria-label="선택한 노트로 문장 다시 만들기"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+              <path d="M3 3v5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            id="btn-close-recap"
+            class="sn-icon-btn sn-icon-btn-sm"
+            title="미리보기 닫기"
+            aria-label="미리보기 닫기"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="sn-sheet-body">
+        <!-- 미리보기 편집칸 + 글자 수 -->
+        <div class="sn-preview-box">
+          <div class="sn-preview-meta">
+            <label class="sn-field-label" for="recap-textarea">내레이터 문장 (직접 수정 가능)</label>
+            <span id="recap-char-count" class="sn-char-count">0 / 300자</span>
+          </div>
+          <textarea
+            id="recap-textarea"
+            class="sn-textarea sn-recap-textarea"
+            rows="5"
+            placeholder="선택한 노트가 여기에 짧은 내레이터 문장으로 묶입니다."
+          ></textarea>
+        </div>
+
+        <!-- 규칙 기반 힌트 (guide.js 결과) -->
+        <div id="recap-hints" class="sn-hints" aria-live="polite"></div>
+
+        <!-- 가이드 카드: 고정 팁 (plan.md 4장 4번) -->
+        <section id="guide-card" class="sn-guide-card" aria-label="잘 먹히는 문장 쓰는 법 가이드">
+          <div class="sn-guide-head">
+            <div class="sn-guide-title-wrap">
+              <span class="sn-guide-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+                </svg>
+              </span>
+              <div>
+                <h3 class="sn-guide-title">잘 먹히는 문장 쓰는 법</h3>
+                <p class="sn-guide-subtitle">도움이 된다고 알려진 방법</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              id="btn-toggle-guide"
+              class="sn-icon-btn sn-icon-btn-sm"
+              title="가이드 팁 접기"
+              aria-label="가이드 팁 접기"
+              aria-expanded="true"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 15l6-6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+              </svg>
+            </button>
+          </div>
+          <div id="guide-body" class="sn-guide-body">
+            <ul class="sn-guide-list">
+              <li>
+                명령(<code>~해라</code>, <code>~하지 마</code>)보다
+                <strong>사실 서술</strong>(<code>하린은 존댓말을 쓴다</code>)이 자연스럽게 이어져요.
+              </li>
+              <li>
+                막고 싶은 행동은 <code>~하지 않는다</code> 대신
+                <strong>이유와 함께 긍정형으로</strong> 적어 보세요(<code>하린은 욕설을 극도로 싫어해 쓰지 않는다</code>).
+              </li>
+              <li>
+                한 번에 <strong>3~5개</strong>, 지금 장면에 필요한 것만 넣으세요. 매 턴 넣지 말고 이야기가 샐 때만 써 보세요.
+              </li>
+              <li>
+                이름·호칭은 <strong>정확히 같은 표기</strong>로 유지하세요(표기가 바뀌면 다른 인물로 처리될 수 있어요).
+              </li>
+              <li>
+                같은 단어를 여러 번 반복하지 마세요(특정 키워드에 집착할 수 있다는 경험담이 있어요).
+              </li>
+            </ul>
+            <div class="sn-guide-foot">
+              <button type="button" id="btn-hide-guide" class="sn-text-btn">
+                다시 보지 않기
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 가이드 숨김 상태일 때 복구 링크 -->
+        <div id="guide-restore-wrap" class="sn-guide-restore" hidden>
+          <button type="button" id="btn-restore-guide" class="sn-text-btn">
+            잘 먹히는 문장 가이드 다시 보기
+          </button>
+        </div>
+      </div>
+
+      <div class="sn-sheet-foot">
+        <div class="sn-sheet-actions">
+          <button
+            type="button"
+            id="btn-copy-recap"
+            class="sn-btn sn-btn-secondary sn-btn-lg"
+            title="미리보기 문장을 클립보드에 복사"
+            aria-label="미리보기 문장을 클립보드에 복사"
+          >
+            복사
+          </button>
+          <button
+            type="button"
+            id="btn-insert-recap"
+            class="sn-btn-primary sn-btn-flex"
+          >
+            입력칸에 넣기
+          </button>
+        </div>
+        <p class="sn-safety-note">입력칸에 채우기만 하며, 자동으로 전송되지 않아요.</p>
+      </div>
+    </section>
+  </div>
+
+  <!-- 설정 시트 -->
+  <div id="settings-backdrop" class="sn-backdrop" hidden>
+    <section
+      class="sn-sheet sn-sheet-compact"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="settings-sheet-title"
+    >
+      <div class="sn-sheet-head">
+        <h2 id="settings-sheet-title" class="sn-sheet-title">설정</h2>
+        <button
+          type="button"
+          id="btn-close-settings"
+          class="sn-icon-btn sn-icon-btn-sm"
+          title="설정 닫기"
+          aria-label="설정 닫기"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" />
+          </svg>
+        </button>
+      </div>
+      <div class="sn-sheet-body">
+        <div class="sn-setting-row">
+          <div class="sn-setting-info">
+            <label class="sn-setting-label" for="setting-max-chars">기억 상기 권장 글자 수</label>
+            <p class="sn-setting-desc">상한을 넘으면 경고만 표시하고 입력은 막지 않아요.</p>
+          </div>
+          <div class="sn-setting-control">
+            <input
+              id="setting-max-chars"
+              type="number"
+              class="sn-input sn-input-num"
+              min="100"
+              max="1000"
+              step="50"
+              value="300"
+            />
+            <span class="sn-unit">자</span>
+          </div>
+        </div>
+
+        <div class="sn-setting-row">
+          <div class="sn-setting-info">
+            <span class="sn-setting-label">미리보기 가이드 카드</span>
+            <p class="sn-setting-desc">잘 먹히는 문장 쓰는 법 팁 카드를 표시해요.</p>
+          </div>
+          <label class="sn-switch">
+            <input id="setting-show-guide" type="checkbox" checked />
+            <span class="sn-switch-track" aria-hidden="true"></span>
+            <span class="sn-sr-only">미리보기 가이드 카드 표시</span>
+          </label>
+        </div>
+
+        <div class="sn-setting-row">
+          <div class="sn-setting-info">
+            <span class="sn-setting-label">처음 사용 안내</span>
+            <p class="sn-setting-desc">3단계 시작 안내 카드를 패널 상단에 표시해요.</p>
+          </div>
+          <label class="sn-switch">
+            <input id="setting-show-onboarding" type="checkbox" checked />
+            <span class="sn-switch-track" aria-hidden="true"></span>
+            <span class="sn-sr-only">처음 사용 안내 표시</span>
+          </label>
+        </div>
+      </div>
+      <div class="sn-sheet-foot">
+        <button type="button" id="btn-save-settings" class="sn-btn-primary">완료</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- 하단 중앙 토스트 (1.5초) -->
+  <div id="toast" class="sn-toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="./panel.js"></script>
+</body>
+</html>
