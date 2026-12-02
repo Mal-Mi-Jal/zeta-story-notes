@@ -282,25 +282,8 @@
             </button>
           </div>
           <div id="guide-body" class="sn-guide-body">
-            <ul class="sn-guide-list">
-              <li>
-                명령(<code>~해라</code>, <code>~하지 마</code>)보다
-                <strong>사실 서술</strong>(<code>하린은 존댓말을 쓴다</code>)이 자연스럽게 이어져요.
-              </li>
-              <li>
-                막고 싶은 행동은 <code>~하지 않는다</code> 대신
-                <strong>이유와 함께 긍정형으로</strong> 적어 보세요(<code>하린은 욕설을 극도로 싫어해 쓰지 않는다</code>).
-              </li>
-              <li>
-                한 번에 <strong>3~5개</strong>, 지금 장면에 필요한 것만 넣으세요. 매 턴 넣지 말고 이야기가 샐 때만 써 보세요(보내는 것도 대화 1턴을 쓰며, 웹 무료는 하루 턴 제한이 있어요).
-              </li>
-              <li>
-                이름·호칭은 <strong>정확히 같은 표기</strong>로 유지하세요(표기가 바뀌면 다른 인물로 처리될 수 있어요).
-              </li>
-              <li>
-                같은 단어를 여러 번 반복하지 마세요(특정 키워드에 집착할 수 있다는 경험담이 있어요).
-              </li>
-            </ul>
+            <!-- 고정 팁은 src/guide.js의 FIXED_TIPS에서 panel.js가 렌더링 -->
+            <ul id="guide-list" class="sn-guide-list"></ul>
             <div class="sn-guide-foot">
               <button type="button" id="btn-hide-guide" class="sn-text-btn">
                 다시 보지 않기
@@ -318,6 +301,13 @@
       </div>
 
       <div class="sn-sheet-foot">
+        <div id="recap-discard-confirm" class="sn-discard-confirm" hidden>
+          <span class="sn-discard-msg">고친 내용이 사라져요. 닫을까요?</span>
+          <div class="sn-delete-confirm-actions">
+            <button type="button" id="btn-keep-recap" class="sn-btn sn-btn-secondary">계속 편집</button>
+            <button type="button" id="btn-confirm-close-recap" class="sn-btn sn-btn-danger-sm">닫기</button>
+          </div>
+        </div>
         <div class="sn-sheet-actions">
           <button
             type="button"

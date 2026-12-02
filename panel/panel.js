@@ -1,27 +1,29 @@
-/* 이야기 노트 사이드 패널 스크립트 (1단계: 가짜 노트 5개 동작)
+/* 이야기 노트 사이드 패널 스크립트 (1단계 리뷰 반영 · api.md 약속 적용)
  * - 프레임워크·빌드·외부 네트워크 요청 없음
  * - 자동 전송 금지 (입력칸 채우기까지만)
  * - 실제 대화 로그 금지 (아래 MOCK_ROOM은 모두 가짜 문장)
  */
 
+import { buildRecap, DEFAULT_MAX_CHARS } from '../src/recap.js';
+import { getHints, FIXED_TIPS, countChars } from '../src/guide.js';
+
 // ============================================================================
-// 상수 정의 (docs/orca-run.md 3장 데이터 약속 기준)
+// 상수 정의 (docs/api.md 기준)
 // ============================================================================
 
 const TAGS = ['인물', '관계', '사건', '약속', '설정', '기타'];
 const TAB_TAGS = ['전체', ...TAGS];
-const RECAP_TAG_ORDER = ['설정', '인물', '관계', '약속', '사건', '기타'];
 
 const DEFAULT_SETTINGS = {
-  recapMaxChars: 300,
+  recapMaxChars: DEFAULT_MAX_CHARS,
   hideGuide: false,
-  onboardingDismissed: false,
+  hideOnboarding: false,
 };
 
-// 1단계용 로컬 UI 설정 키 (2단계에서 chrome.storage.local로 전환)
+// 1단계용 로컬 UI 설정 키 (2단계에서 chrome.storage.local의 settings로 전환)
 const LOCAL_SETTINGS_KEY = 'sn_stage1_settings_v1';
 
-// 1단계 테스트용 가짜 데이터 (실제 대화 로그 아님 — 모두 가짜 문장)
+// 1단계 테스트용 가짜 데이터 (실제 대화 로그 아님 — 모두 가짜 문장, docs/api.md 2장 형식)
 const MOCK_ROOM = {
   roomId: 'mock-room-001',
   roomTitle: '하린과 대학 축제',
@@ -32,6 +34,7 @@ const MOCK_ROOM = {
       tag: '설정',
       speaker: null,
       source: 'manual',
+      messageId: null,
       selected: true,
       createdAt: '2026-12-03T10:00:00+09:00',
     },
@@ -41,6 +44,7 @@ const MOCK_ROOM = {
       tag: '인물',
       speaker: '하린',
       source: 'pin',
+      messageId: 'message-MESSAGE-mock-001',
       selected: true,
       createdAt: '2026-12-03T10:05:00+09:00',
     },
@@ -50,6 +54,7 @@ const MOCK_ROOM = {
       tag: '관계',
       speaker: '하린',
       source: 'pin',
+      messageId: 'message-MESSAGE-mock-002',
       selected: true,
       createdAt: '2026-12-03T10:12:00+09:00',
     },
@@ -59,6 +64,7 @@ const MOCK_ROOM = {
       tag: '약속',
       speaker: '하린',
       source: 'pin',
+      messageId: 'message-MESSAGE-mock-003',
       selected: true,
       createdAt: '2026-12-03T10:20:00+09:00',
     },
@@ -68,6 +74,7 @@ const MOCK_ROOM = {
       tag: '사건',
       speaker: '유저',
       source: 'pin',
+      messageId: 'message-MESSAGE-mock-004',
       selected: false,
       createdAt: '2026-12-03T10:28:00+09:00',
     },
@@ -75,159 +82,14 @@ const MOCK_ROOM = {
 };
 
 // ============================================================================
-// [임시] recap / guide 폴백 함수
-// Claude가 src/recap.js, src/guide.js를 만들기 전까지 사용하는 임시 구현입니다.
-// 아래 loadLogicModules()가 src/recap.js·src/guide.js를 동적 import해 있으면 교체합니다.
-// TODO(2단계): docs/api.md 확정 후 정적 import로 정리
-// ============================================================================
-
-const NEGATIVE_PATTERNS = [
-  '하지 마',
-  '하지마',
-  '않는다',
-  '금지',
-  '안 된다',
-  '안된다',
-  '말아',
-];
-
-/**
- * [임시 함수] Claude의 src/recap.js가 아직 없을 때 사용하는 폴백
- * 약속(docs/orca-run.md 3장):
- * - 형식: `*지금까지: 문장1 문장2 …*`
- * - 순서: 설정 → 인물 → 관계 → 약속 → 사건 → 기타
- * - 이름·호칭 원문 유지, 상한 초과 시 자르지 않고 overLimit: true 반환
- */
-function buildRecapFallback(notes, options = {}) {
-  const maxChars =
-    Number(typeof options === 'number' ? options : options.maxChars) || 300;
-  const targets = (Array.isArray(notes) ? notes : []).filter(
-    (note) => note && typeof note.text === 'string' && note.text.trim().length > 0
-  );
-
-  if (targets.length === 0) {
-    return { text: '', length: 0, overLimit: false };
-  }
-
-  // 같은 태그 안에서는 사용자가 정한 순서를 유지(안정 정렬)
-  const sorted = targets
-    .map((note, idx) => ({ note, idx }))
-    .sort((a, b) => {
-      const orderA = RECAP_TAG_ORDER.indexOf(a.note.tag);
-      const orderB = RECAP_TAG_ORDER.indexOf(b.note.tag);
-      const rankA = orderA === -1 ? RECAP_TAG_ORDER.length : orderA;
-      const rankB = orderB === -1 ? RECAP_TAG_ORDER.length : orderB;
-      return rankA !== rankB ? rankA - rankB : a.idx - b.idx;
-    })
-    .map((item) => item.note.text.trim());
-
-  const text = `*지금까지: ${sorted.join(' ')}*`;
-  return {
-    text,
-    length: text.length,
-    overLimit: text.length > maxChars,
-  };
-}
-
-/**
- * [임시 함수] Claude의 src/guide.js가 아직 없을 때 사용하는 폴백
- * 약속(docs/orca-run.md 3장, docs/plan.md 4장 4번):
- * - 코드: NEGATIVE, TOO_LONG, REPEAT, TOO_MANY
- * - 반환: [{ code, message, where }, ...]
- */
-function getGuideHintsFallback(text, options = {}) {
-  const hints = [];
-  const raw = typeof text === 'string' ? text : '';
-  const maxChars = Number(options.maxChars) || 300;
-  const selectedCount = Number(options.selectedCount) || 0;
-
-  // 1) 부정형 표현 검사
-  const foundNegative = NEGATIVE_PATTERNS.find((kw) => raw.includes(kw));
-  if (foundNegative) {
-    hints.push({
-      code: 'NEGATIVE',
-      message: '부정형 표현이 있어요. 긍정형과 이유를 함께 써 보세요.',
-      where: foundNegative,
-    });
-  }
-
-  // 2) 글자 수 상한 초과 검사
-  if (raw.length > maxChars) {
-    hints.push({
-      code: 'TOO_LONG',
-      message: '길면 핵심이 묻힐 수 있어요. 지금 장면에 필요한 것만 남겨 보세요.',
-      where: `${raw.length}자 / ${maxChars}자`,
-    });
-  }
-
-  // 3) 같은 단어 3번 이상 반복 검사
-  const cleaned = raw.replace(/^\*지금까지:\s*/, '').replace(/\*$/, '');
-  const tokens = cleaned.match(/[가-힣A-Za-z0-9]{2,}/g) || [];
-  const freq = new Map();
-  for (const token of tokens) {
-    freq.set(token, (freq.get(token) || 0) + 1);
-  }
-  for (const [word, count] of freq.entries()) {
-    if (count >= 3) {
-      hints.push({
-        code: 'REPEAT',
-        message: '같은 단어가 여러 번 나와요. 반복을 줄여 보세요.',
-        where: `${word} (${count}번)`,
-      });
-      break;
-    }
-  }
-
-  // 4) 선택된 노트 6개 이상 검사
-  if (selectedCount >= 6) {
-    hints.push({
-      code: 'TOO_MANY',
-      message: '한 번에 3~5개를 권장해요.',
-      where: `${selectedCount}개 선택`,
-    });
-  }
-
-  return hints;
-}
-
-// 실제 실행 시 사용할 함수 참조 (동적 import 성공 시 Claude 모듈로 교체)
-let buildRecap = buildRecapFallback;
-let getGuideHints = getGuideHintsFallback;
-
-async function loadLogicModules() {
-  try {
-    const recapMod = await import('../src/recap.js');
-    const fn =
-      recapMod.buildRecap ||
-      recapMod.formatRecap ||
-      recapMod.createRecap ||
-      recapMod.default;
-    if (typeof fn === 'function') {
-      buildRecap = fn;
-    }
-  } catch {
-    // 아직 src/recap.js 없음 → buildRecapFallback 유지
-  }
-
-  try {
-    const guideMod = await import('../src/guide.js');
-    const fn =
-      guideMod.getGuideHints ||
-      guideMod.analyzeGuide ||
-      guideMod.checkGuide ||
-      guideMod.getHints ||
-      guideMod.default;
-    if (typeof fn === 'function') {
-      getGuideHints = fn;
-    }
-  } catch {
-    // 아직 src/guide.js 없음 → getGuideHintsFallback 유지
-  }
-}
-
-// ============================================================================
 // 상태 관리
 // ============================================================================
+
+function clampMaxChars(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return DEFAULT_SETTINGS.recapMaxChars;
+  return Math.min(1000, Math.max(100, Math.round(num)));
+}
 
 function loadSettings() {
   try {
@@ -237,7 +99,7 @@ function loadSettings() {
     return {
       recapMaxChars: clampMaxChars(parsed.recapMaxChars),
       hideGuide: Boolean(parsed.hideGuide),
-      onboardingDismissed: Boolean(parsed.onboardingDismissed),
+      hideOnboarding: Boolean(parsed.hideOnboarding),
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -252,12 +114,6 @@ function saveSettings(settings) {
   }
 }
 
-function clampMaxChars(value) {
-  const num = Number(value);
-  if (!Number.isFinite(num)) return DEFAULT_SETTINGS.recapMaxChars;
-  return Math.min(1000, Math.max(100, Math.round(num)));
-}
-
 const state = {
   roomId: MOCK_ROOM.roomId,
   roomTitle: MOCK_ROOM.roomTitle,
@@ -270,11 +126,12 @@ const state = {
   draggingNoteId: null,
   onboardingVisible: true,
   guideCollapsed: false,
+  recapInitialText: '',
   settings: loadSettings(),
   toastTimer: null,
 };
 
-state.onboardingVisible = !state.settings.onboardingDismissed;
+state.onboardingVisible = !state.settings.hideOnboarding;
 
 // ============================================================================
 // DOM 참조
@@ -322,9 +179,13 @@ const els = {
   guideCard: document.getElementById('guide-card'),
   btnToggleGuide: document.getElementById('btn-toggle-guide'),
   guideBody: document.getElementById('guide-body'),
+  guideList: document.getElementById('guide-list'),
   btnHideGuide: document.getElementById('btn-hide-guide'),
   guideRestoreWrap: document.getElementById('guide-restore-wrap'),
   btnRestoreGuide: document.getElementById('btn-restore-guide'),
+  recapDiscardConfirm: document.getElementById('recap-discard-confirm'),
+  btnKeepRecap: document.getElementById('btn-keep-recap'),
+  btnConfirmCloseRecap: document.getElementById('btn-confirm-close-recap'),
   btnCopyRecap: document.getElementById('btn-copy-recap'),
   btnInsertRecap: document.getElementById('btn-insert-recap'),
 
@@ -501,6 +362,15 @@ function countByTag(tag) {
 // 렌더링
 // ============================================================================
 
+function renderFixedTips() {
+  els.guideList.textContent = '';
+  for (const tip of FIXED_TIPS) {
+    const li = document.createElement('li');
+    li.textContent = tip;
+    els.guideList.appendChild(li);
+  }
+}
+
 function renderAll() {
   renderHeader();
   renderTagTabs();
@@ -511,7 +381,7 @@ function renderAll() {
 }
 
 function renderHeader() {
-  els.roomTitle.textContent = state.roomTitle;
+  els.roomTitle.textContent = state.roomTitle || '대화방을 열어 주세요';
   els.noteCountBadge.textContent = `노트 ${state.notes.length}개`;
   els.btnToggleAdd.setAttribute('aria-expanded', String(state.addFormOpen));
 }
@@ -951,10 +821,11 @@ function openRecapSheet() {
 
   const maxChars = state.settings.recapMaxChars;
   const result = buildRecap(selected, { maxChars });
-  const text = typeof result === 'string' ? result : result?.text || '';
 
+  state.recapInitialText = result.text;
   els.recapSelectedPill.textContent = `${selected.length}개 선택`;
-  els.recapTextarea.value = text;
+  els.recapTextarea.value = result.text;
+  els.recapDiscardConfirm.hidden = true;
   els.recapBackdrop.hidden = false;
 
   renderGuideVisibility();
@@ -962,7 +833,20 @@ function openRecapSheet() {
   els.recapTextarea.focus();
 }
 
-function closeRecapSheet() {
+function isRecapDirty() {
+  return els.recapTextarea.value !== state.recapInitialText;
+}
+
+function requestCloseRecapSheet() {
+  if (isRecapDirty() && els.recapDiscardConfirm.hidden) {
+    els.recapDiscardConfirm.hidden = false;
+    return;
+  }
+  closeRecapSheetImmediate();
+}
+
+function closeRecapSheetImmediate() {
+  els.recapDiscardConfirm.hidden = true;
   els.recapBackdrop.hidden = true;
 }
 
@@ -987,15 +871,16 @@ function renderGuideVisibility() {
 function updateRecapMetaAndHints() {
   const text = els.recapTextarea.value;
   const maxChars = state.settings.recapMaxChars;
-  const selectedCount = getSelectedNotes().length;
-  const isOver = text.length > maxChars;
+  const noteCount = getSelectedNotes().length;
+  const charCount = countChars(text);
+  const isOver = charCount > maxChars;
 
-  els.recapCharCount.textContent = `${text.length} / ${maxChars}자`;
+  els.recapCharCount.textContent = `${charCount} / ${maxChars}자`;
   els.recapCharCount.classList.toggle('is-over', isOver);
   els.recapTextarea.classList.toggle('is-over', isOver);
 
-  // 규칙 기반 힌트 계산 (src/guide.js 또는 임시 폴백)
-  const hints = getGuideHints(text, { selectedCount, maxChars }) || [];
+  // 규칙 기반 힌트 계산 (docs/api.md 5장: noteCount, maxChars)
+  const hints = getHints(text, { noteCount, maxChars });
   renderHints(hints, text.trim().length > 0);
 }
 
@@ -1032,8 +917,7 @@ function renderHints(hints, hasText) {
     row.appendChild(iconSpan);
 
     const body = document.createElement('div');
-    const textNode = document.createTextNode(hint.message || '');
-    body.appendChild(textNode);
+    body.appendChild(document.createTextNode(hint.message || ''));
 
     if (hint.where) {
       const whereBadge = document.createElement('span');
@@ -1073,7 +957,8 @@ async function copyRecapToClipboard() {
 }
 
 /**
- * [1단계 임시 동작] 2단계에서 background/content.js 메시지로 zeta 입력칸 채우기 연결
+ * [2단계 연결 전 임시 동작]
+ * 2단계에서 chrome.tabs.sendMessage(tabId, { type: 'FILL_INPUT', text })로 연결합니다.
  * 주의: 절대 자동 전송하지 않는다 (CLAUDE.md 2장 1번).
  */
 function insertRecapToZetaInput() {
@@ -1083,9 +968,7 @@ function insertRecapToZetaInput() {
     return;
   }
 
-  // TODO(2단계): chrome.runtime.sendMessage({ type: 'FILL_INPUT', text }) 연결
-  closeRecapSheet();
-  showToast('입력칸 채우기 준비 완료 (2단계에서 zeta 연결)');
+  showToast('아직 연결 전이에요 (2단계에서 zeta 입력칸에 연결)');
 }
 
 // ============================================================================
@@ -1110,7 +993,6 @@ function closeSettingsSheet() {
 let noteIdSeq = 1;
 
 function bindEvents() {
-  // 직접 메모 추가 폼 열기/닫기
   const openAddForm = () => {
     state.addFormOpen = true;
     state.newNoteTag = state.activeTag === '전체' ? '사건' : state.activeTag;
@@ -1151,7 +1033,8 @@ function bindEvents() {
       tag: state.newNoteTag,
       speaker,
       source: 'manual',
-      selected: true,
+      messageId: null,
+      selected: false, // 직접 추가한 메모는 자동 선택하지 않음
       createdAt: new Date().toISOString(),
     };
 
@@ -1178,7 +1061,7 @@ function bindEvents() {
 
   els.btnDismissOnboarding.addEventListener('click', () => {
     state.onboardingVisible = false;
-    state.settings.onboardingDismissed = true;
+    state.settings.hideOnboarding = true;
     saveSettings(state.settings);
     renderOnboarding();
     showToast('상단 ? 버튼으로 언제든 다시 볼 수 있어요');
@@ -1201,23 +1084,32 @@ function bindEvents() {
 
   // 기억 상기 시트
   els.btnOpenRecap.addEventListener('click', openRecapSheet);
-  els.btnCloseRecap.addEventListener('click', closeRecapSheet);
+  els.btnCloseRecap.addEventListener('click', requestCloseRecapSheet);
   els.recapBackdrop.addEventListener('click', (e) => {
-    if (e.target === els.recapBackdrop) closeRecapSheet();
+    if (e.target === els.recapBackdrop) requestCloseRecapSheet();
   });
+  els.btnKeepRecap.addEventListener('click', () => {
+    els.recapDiscardConfirm.hidden = true;
+    els.recapTextarea.focus();
+  });
+  els.btnConfirmCloseRecap.addEventListener('click', closeRecapSheetImmediate);
 
   els.btnResetRecap.addEventListener('click', () => {
     const selected = getSelectedNotes();
     const result = buildRecap(selected, {
       maxChars: state.settings.recapMaxChars,
     });
-    els.recapTextarea.value =
-      typeof result === 'string' ? result : result?.text || '';
+    state.recapInitialText = result.text;
+    els.recapTextarea.value = result.text;
+    els.recapDiscardConfirm.hidden = true;
     updateRecapMetaAndHints();
     showToast('선택한 노트로 문장을 다시 만들었어요');
   });
 
-  els.recapTextarea.addEventListener('input', updateRecapMetaAndHints);
+  els.recapTextarea.addEventListener('input', () => {
+    if (!isRecapDirty()) els.recapDiscardConfirm.hidden = true;
+    updateRecapMetaAndHints();
+  });
 
   // 가이드 카드 접기 / 다시 보지 않기 / 다시 보기
   els.btnToggleGuide.addEventListener('click', () => {
@@ -1253,7 +1145,7 @@ function bindEvents() {
     state.settings.recapMaxChars = clampMaxChars(els.settingMaxChars.value);
     state.settings.hideGuide = !els.settingShowGuide.checked;
     state.onboardingVisible = els.settingShowOnboarding.checked;
-    state.settings.onboardingDismissed = !state.onboardingVisible;
+    state.settings.hideOnboarding = !state.onboardingVisible;
     saveSettings(state.settings);
     renderOnboarding();
     if (!els.recapBackdrop.hidden) {
@@ -1270,7 +1162,7 @@ function bindEvents() {
     if (!els.settingsBackdrop.hidden) {
       closeSettingsSheet();
     } else if (!els.recapBackdrop.hidden) {
-      closeRecapSheet();
+      requestCloseRecapSheet();
     } else if (state.addFormOpen) {
       closeAddForm();
     }
@@ -1281,9 +1173,9 @@ function bindEvents() {
 // 초기화
 // ============================================================================
 
-async function init() {
+function init() {
+  renderFixedTips();
   bindEvents();
-  await loadLogicModules();
   renderAll();
 }
 
