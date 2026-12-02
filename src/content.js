@@ -8,6 +8,7 @@
 import {
   getChatLog,
   getComposerInput,
+  getComposerDock,
   getMessageElements,
   getMessageId,
   getSpeakerName,
@@ -35,6 +36,8 @@ let staleTitleFromPrevRoom = null;
 let staleTitleTimer = null;
 let pinnedMessageIds = new Set();
 let activePopover = null;
+let highlightedMessageEl = null;
+let cleanupSheetObservers = null;
 let toastEl = null;
 let toastTimer = null;
 let scanScheduled = false;
@@ -94,33 +97,77 @@ function injectStyles() {
       outline-offset: 2px;
     }
 
+    .sn-pin-target {
+      outline: 2px solid #6728ff !important;
+      outline-offset: -2px;
+      border-radius: 12px;
+    }
+
     .sn-popover {
       position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
       z-index: 99999;
-      width: 288px;
+      width: 100%;
+      max-height: 60vh;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
       background: #212122;
       color: #ffffff;
-      border: 1px solid #333333;
-      border-radius: 12px;
-      padding: 12px;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      border-top: 1px solid #333333;
+      border-radius: 12px 12px 0 0;
+      box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.55);
       font-family: "Pretendard Variable", "Pretendard JP Variable", -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Helvetica Neue", "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    }
+    .sn-sheet-handle {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 0 4px;
+      cursor: ns-resize;
+      touch-action: none;
+      flex-shrink: 0;
+      user-select: none;
+    }
+    .sn-sheet-handle-bar {
+      width: 36px;
+      height: 4px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.35);
+      transition: background-color 0.12s ease;
+    }
+    .sn-sheet-handle:hover .sn-sheet-handle-bar,
+    .sn-sheet-handle.is-dragging .sn-sheet-handle-bar {
+      background: #6728ff;
+    }
+    .sn-sheet-handle:focus-visible {
+      outline: 2px solid #6728ff;
+      outline-offset: -2px;
+      border-radius: 12px 12px 0 0;
     }
     .sn-popover-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      margin-bottom: 8px;
+      padding: 4px 14px 8px;
+      flex-shrink: 0;
+    }
+    .sn-popover-body {
+      padding: 0 14px 14px;
+      overflow-y: auto;
+      flex: 1 1 auto;
     }
     .sn-popover-title {
-      font-size: 13px;
+      font-size: 14px;
       font-weight: 600;
       color: #ffffff;
     }
     .sn-popover-close {
-      width: 24px;
-      height: 24px;
+      width: 28px;
+      height: 28px;
       border: none;
       border-radius: 6px;
       background: transparent;
@@ -145,24 +192,24 @@ function injectStyles() {
     }
     .sn-popover-hint {
       margin: 0 0 6px;
-      font-size: 11px;
+      font-size: 12px;
       line-height: 1.4;
       color: rgba(255, 255, 255, 0.55);
     }
     .sn-popover-input {
       width: 100%;
       box-sizing: border-box;
-      margin: 0 0 8px;
+      margin: 0 0 10px;
       padding: 8px 10px;
       border: 1px solid #333333;
       border-radius: 6px;
       background: #151516;
       color: #ffffff;
       font-family: inherit;
-      font-size: 13px;
+      font-size: 14px;
       line-height: 1.45;
       resize: vertical;
-      min-height: 54px;
+      min-height: 56px;
     }
     .sn-popover-input:focus {
       outline: none;
@@ -171,25 +218,11 @@ function injectStyles() {
     .sn-popover-input::placeholder {
       color: #595b63;
     }
-    .sn-popover-preview {
-      margin: 0 0 10px;
-      font-size: 11px;
-      line-height: 1.4;
-      color: rgba(255, 255, 255, 0.5);
-      background: #151516;
-      border-radius: 6px;
-      padding: 6px 8px;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
-      word-break: keep-all;
-    }
     .sn-popover-tags {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
-      margin-bottom: 10px;
+      margin-bottom: 12px;
     }
     .sn-popover-chip {
       border: none;
@@ -198,7 +231,7 @@ function injectStyles() {
       color: rgba(255, 255, 255, 0.8);
       font-size: 12px;
       font-weight: 500;
-      padding: 5px 10px;
+      padding: 6px 11px;
       cursor: pointer;
       transition: background-color 0.12s ease, color 0.12s ease;
     }
@@ -212,15 +245,15 @@ function injectStyles() {
     .sn-popover-actions {
       display: flex;
       justify-content: flex-end;
-      gap: 6px;
+      gap: 8px;
     }
     .sn-popover-btn {
-      height: 32px;
-      padding: 0 12px;
+      height: 36px;
+      padding: 0 14px;
       border: none;
       border-radius: 6px;
       font-family: inherit;
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 500;
       cursor: pointer;
     }
@@ -231,6 +264,10 @@ function injectStyles() {
     .sn-popover-btn-save {
       background: #6728ff;
       color: #ffffff;
+    }
+    .sn-popover-btn-save:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
     }
 
     .sn-toast {
@@ -418,49 +455,121 @@ function getSelectedTextInside(messageEl) {
 }
 
 // ============================================================================
-// 핀 저장 팝오버 ("기억할 한 줄" + 태그 선택, 원문은 quote로 보관)
+// 핀 저장 바텀 시트 ("기억할 한 줄" + 태그 선택, 원문은 quote로 보관)
+// - 입력칸(composer) 바로 위에 붙고, 고른 말풍선은 시트 위로 스크롤·강조
+// - 상단 손잡이(━)로 세로 드래그 이동, 화면 밖 이탈 방지
 // ============================================================================
 
-function extractFirstSentence(text) {
-  const cleaned = String(text ?? '')
-    .replace(/\r\n?/g, '\n')
-    .replace(/\*/g, '')
-    .trim();
-  if (!cleaned) return '';
-  const firstLine =
-    cleaned
-      .split('\n')
-      .map((line) => line.trim())
-      .find(Boolean) || '';
-  const match = firstLine.match(/^.+?[.!?。…](?=\s|$)/);
-  return (match ? match[0] : firstLine).trim();
+/** 드래그 선택이 없을 때 "<화자>은(는) " 접두어 생성 (받침 유무 반영, 화자 없으면 빈 문자열) */
+function formatSpeakerPrefix(speaker) {
+  const name = typeof speaker === 'string' ? speaker.trim() : '';
+  if (!name) return '';
+  const lastCode = name.charCodeAt(name.length - 1);
+  if (lastCode >= 0xac00 && lastCode <= 0xd7a3) {
+    const hasBatchim = (lastCode - 0xac00) % 28 !== 0;
+    return `${name}${hasBatchim ? '은 ' : '는 '}`;
+  }
+  return `${name}은(는) `;
+}
+
+function getComposerBottomOffset() {
+  const dock = getComposerDock();
+  if (!dock) return 0;
+  const rect = dock.getBoundingClientRect();
+  if (rect.height <= 0) return 0;
+  return Math.max(0, window.innerHeight - rect.top);
+}
+
+function findScrollableAncestor(el) {
+  let cur = el?.parentElement;
+  while (cur && cur !== document.body && cur !== document.documentElement) {
+    const style = window.getComputedStyle(cur);
+    const overflowY = style.overflowY;
+    if ((overflowY === 'auto' || overflowY === 'scroll') && cur.scrollHeight > cur.clientHeight) {
+      return cur;
+    }
+    cur = cur.parentElement;
+  }
+  return null;
+}
+
+function scrollMessageAboveSheet(messageEl, sheetEl) {
+  if (!messageEl || !sheetEl) return;
+  const sheetRect = sheetEl.getBoundingClientRect();
+  const msgRect = messageEl.getBoundingClientRect();
+  const scrollParent = findScrollableAncestor(messageEl);
+  const parentTop = scrollParent ? scrollParent.getBoundingClientRect().top : 0;
+  const visibleTop = Math.max(parentTop + 12, 56);
+  const visibleBottom = Math.max(visibleTop + 40, sheetRect.top - 12);
+
+  if (msgRect.top >= visibleTop && msgRect.bottom <= visibleBottom) {
+    return;
+  }
+
+  let delta = 0;
+  if (msgRect.height > visibleBottom - visibleTop) {
+    delta = msgRect.top - visibleTop;
+  } else if (msgRect.bottom > visibleBottom) {
+    delta = msgRect.bottom - visibleBottom;
+  } else if (msgRect.top < visibleTop) {
+    delta = msgRect.top - visibleTop;
+  }
+
+  if (scrollParent && delta !== 0) {
+    scrollParent.scrollBy({ top: delta, behavior: 'smooth' });
+  } else if (delta !== 0) {
+    messageEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
 }
 
 function closePopover() {
+  if (cleanupSheetObservers) {
+    cleanupSheetObservers();
+    cleanupSheetObservers = null;
+  }
+  if (highlightedMessageEl) {
+    highlightedMessageEl.classList.remove('sn-pin-target');
+    highlightedMessageEl = null;
+  }
   if (activePopover) {
     activePopover.remove();
     activePopover = null;
   }
 }
 
-function openTagPopover(anchorBtn, messageEl, selectedText) {
+function openTagPopover(_anchorBtn, messageEl, selectedText) {
   closePopover();
 
   const fullQuote = extractMessageText(messageEl);
-  const initialFact = (selectedText || extractFirstSentence(fullQuote)).trim();
+  const speaker = getSpeakerName(messageEl);
+  const initialFact = selectedText ? selectedText.trim() : formatSpeakerPrefix(speaker);
   if (!fullQuote && !initialFact) {
     showToast('저장할 텍스트가 없어요');
     return;
   }
 
   const messageId = getMessageId(messageEl);
-  const speaker = getSpeakerName(messageEl);
   let selectedTag = DEFAULT_TAG;
+  let dragOffsetY = 0;
 
-  const popover = document.createElement('div');
-  popover.className = 'sn-popover';
-  popover.setAttribute('role', 'dialog');
-  popover.setAttribute('aria-label', '이야기 노트에 사실 한 줄 저장');
+  const sheet = document.createElement('div');
+  sheet.className = 'sn-popover';
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-label', '이야기 노트에 사실 한 줄 저장');
+
+  // 맨 위 세로 드래그 손잡이 (━)
+  const handle = document.createElement('div');
+  handle.className = 'sn-sheet-handle';
+  handle.setAttribute('role', 'button');
+  handle.tabIndex = 0;
+  handle.title = '끌어서 위치 옮기기';
+  handle.setAttribute('aria-label', '끌어서 위치 옮기기');
+
+  const handleBar = document.createElement('span');
+  handleBar.className = 'sn-sheet-handle-bar';
+  handleBar.setAttribute('aria-hidden', 'true');
+  handle.appendChild(handleBar);
+  sheet.appendChild(handle);
 
   const head = document.createElement('div');
   head.className = 'sn-popover-head';
@@ -479,7 +588,7 @@ function openTagPopover(anchorBtn, messageEl, selectedText) {
   closeBtn.addEventListener('click', closePopover);
   head.appendChild(closeBtn);
 
-  popover.appendChild(head);
+  sheet.appendChild(head);
 
   // 주의: 대화 iframe은 sandbox에 allow-forms가 없어 <form>/submit이 차단된다.
   // 일반 div + button(type="button") click + keydown으로만 처리한다.
@@ -503,13 +612,6 @@ function openTagPopover(anchorBtn, messageEl, selectedText) {
   input.placeholder = '예: 아이리엘은 교장이다';
   input.setAttribute('aria-label', '기억할 한 줄');
   body.appendChild(input);
-
-  if (fullQuote) {
-    const preview = document.createElement('p');
-    preview.className = 'sn-popover-preview';
-    preview.textContent = speaker ? `원문 (${speaker}): ${fullQuote}` : `원문: ${fullQuote}`;
-    body.appendChild(preview);
-  }
 
   const tagsWrap = document.createElement('div');
   tagsWrap.className = 'sn-popover-tags';
@@ -597,28 +699,99 @@ function openTagPopover(anchorBtn, messageEl, selectedText) {
     }
   });
 
-  popover.appendChild(body);
-  document.body.appendChild(popover);
-  activePopover = popover;
+  sheet.appendChild(body);
+  document.body.appendChild(sheet);
+  activePopover = sheet;
 
-  // 버튼 근처에 배치하되 화면 밖으로 나가지 않게 보정
-  const btnRect = anchorBtn.getBoundingClientRect();
-  const popRect = popover.getBoundingClientRect();
-  const margin = 8;
-  let left = btnRect.right - popRect.width;
-  if (left < margin) left = margin;
-  if (left + popRect.width > window.innerWidth - margin) {
-    left = window.innerWidth - popRect.width - margin;
-  }
-  let top = btnRect.bottom + 6;
-  if (top + popRect.height > window.innerHeight - margin) {
-    top = Math.max(margin, btnRect.top - popRect.height - 6);
-  }
-  popover.style.left = `${Math.round(left)}px`;
-  popover.style.top = `${Math.round(top)}px`;
+  // 입력칸 바로 위에 배치 + 화면 밖으로 못 나가게 보정
+  const applySheetPosition = () => {
+    const baseBottom = getComposerBottomOffset();
+    const sheetHeight = sheet.offsetHeight || 0;
+    const minBottom = 0;
+    const maxBottom = Math.max(0, window.innerHeight - sheetHeight);
+    const clampedBottom = Math.min(maxBottom, Math.max(minBottom, baseBottom + dragOffsetY));
+    dragOffsetY = clampedBottom - baseBottom;
+    sheet.style.bottom = `${Math.round(clampedBottom)}px`;
+  };
 
+  // 상단 손잡이 세로 드래그 이동 (마우스·터치·키보드 지원)
+  let dragging = false;
+  let dragStartY = 0;
+  let dragStartOffset = 0;
+
+  handle.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    dragStartY = e.clientY;
+    dragStartOffset = dragOffsetY;
+    handle.classList.add('is-dragging');
+    handle.setPointerCapture?.(e.pointerId);
+    e.preventDefault();
+  });
+
+  handle.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const deltaY = dragStartY - e.clientY; // 위로 끌면 양수(bottom 증가)
+    dragOffsetY = dragStartOffset + deltaY;
+    applySheetPosition();
+  });
+
+  const endDrag = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    handle.classList.remove('is-dragging');
+    if (e?.pointerId !== undefined) {
+      try {
+        handle.releasePointerCapture?.(e.pointerId);
+      } catch {
+        // 무시
+      }
+    }
+  };
+  handle.addEventListener('pointerup', endDrag);
+  handle.addEventListener('pointercancel', endDrag);
+
+  handle.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      dragOffsetY += e.key === 'ArrowUp' ? 24 : -24;
+      applySheetPosition();
+    }
+  });
+
+  // 입력칸 높이·화면 크기·시트 크기 변경 시 위치 자동 재계산
+  const onWindowResize = () => applySheetPosition();
+  window.addEventListener('resize', onWindowResize);
+
+  let resizeObserver = null;
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => applySheetPosition());
+    const dock = getComposerDock();
+    if (dock) resizeObserver.observe(dock);
+    resizeObserver.observe(sheet);
+  }
+
+  cleanupSheetObservers = () => {
+    window.removeEventListener('resize', onWindowResize);
+    if (resizeObserver) {
+      resizeObserver.disconnect();
+      resizeObserver = null;
+    }
+  };
+
+  applySheetPosition();
+
+  // 고른 말풍선을 accent 2px 외곽선으로 강조하고 시트 위 보이는 영역으로 스크롤
+  highlightedMessageEl = messageEl;
+  highlightedMessageEl.classList.add('sn-pin-target');
+  requestAnimationFrame(() => {
+    applySheetPosition();
+    scrollMessageAboveSheet(messageEl, sheet);
+  });
+
+  // 커서를 입력값 맨 끝에 배치
   input.focus();
-  input.select();
+  const endPos = input.value.length;
+  input.setSelectionRange(endPos, endPos);
 }
 
 async function handleSavePin({ text, quote, tag, speaker, messageId }) {
@@ -749,6 +922,7 @@ function scheduleScan() {
 document.addEventListener('click', (e) => {
   if (!activePopover) return;
   if (activePopover.contains(e.target)) return;
+  if (highlightedMessageEl && highlightedMessageEl.contains(e.target)) return;
   if (e.target.closest?.('.sn-pin-btn')) return;
   closePopover();
 });

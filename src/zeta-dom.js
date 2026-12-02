@@ -14,6 +14,7 @@ export const SELECTORS = Object.freeze({
   speakerName: 'span.caption1',
   messageBody: '.chat',
   headerTitle: '[data-testid="chat-header-profile"] span',
+  bottomDock: '[data-testid="chat-bottom-dock"]',
 
   // 2026-12-02 2차 확인 (docs/dom-notes.md)
   composerBox: '[data-testid="composer-input-box"]',
@@ -145,6 +146,16 @@ export function getRoomTitle(root = document) {
 export function getComposerInput(root = document) {
   if (!root?.querySelector) return null;
   return root.querySelector(SELECTORS.composerInput);
+}
+
+/** 하단 입력 영역 컨테이너 찾기 (바텀 시트를 입력칸 바로 위에 배치하는 기준) */
+export function getComposerDock(root = document) {
+  if (!root?.querySelector) return null;
+  return (
+    root.querySelector(SELECTORS.bottomDock) ||
+    root.querySelector(SELECTORS.composerBox) ||
+    getComposerInput(root)
+  );
 }
 
 /**

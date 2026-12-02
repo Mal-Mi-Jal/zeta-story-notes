@@ -14,6 +14,7 @@ import {
   extractMessageText,
   getRoomTitle,
   getComposerInput,
+  getComposerDock,
   fillComposerInput,
 } from '../src/zeta-dom.js';
 
@@ -221,11 +222,13 @@ test('extractRoomIdFromUrl: 방 URL에서 ID 추출, 방 밖이면 null', () => 
   assert.equal(extractRoomIdFromUrl(null), null);
 });
 
-test('fixture: 대화 목록·헤더 제목·입력칸을 모두 찾는다', () => {
+test('fixture: 대화 목록·헤더 제목·입력칸·하단 입력 영역을 모두 찾는다', () => {
   const doc = parseFixtureHtml(fixtureHtml);
   assert.ok(getChatLog(doc));
   assert.equal(getRoomTitle(doc), '하린과 대학 축제');
   assert.ok(getComposerInput(doc));
+  assert.ok(getComposerDock(doc));
+  assert.equal(getComposerDock(doc).getAttribute('data-testid'), 'chat-bottom-dock');
 });
 
 test('fixture: 인트로와 이미지 전용 메시지는 제외하고 핀 가능 말풍선 3개만 고른다', () => {
