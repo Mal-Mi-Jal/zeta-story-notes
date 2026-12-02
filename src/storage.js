@@ -45,7 +45,9 @@ function getLocalStorage() {
   return chrome.storage.local;
 }
 
-// 같은 방에 대한 연속 쓰기 경쟁 조건 방지용 큐
+// 같은 JS 실행 컨텍스트 안에서 연속 쓰기 경쟁 조건을 막는 큐.
+// 한계: 패널과 content(iframe)는 별도 실행 컨텍스트이므로, 같은 순간에 양쪽에서
+// 동시에 읽고 쓰면 한쪽 변경이 덮일 수 있다(완전한 직렬화는 background 단일 writer로 이관 필요).
 const writeQueues = new Map();
 
 function enqueueRoomWrite(roomId, task) {
@@ -97,8 +99,9 @@ export async function saveRoomData(roomId, roomData) {
 
 /**
  * 노트 1개 추가
- * - source === 'pin': 같은 messageId가 이미 있고 선택 텍스트가 새로 다르지 않으면 중복 방지
- * - source === 'manual': messageId는 null, selected는 기본 false
+ * - source === 'pin': 같은 messageId에 동일한 text가 이미 있을 때만 중복 방지
+ *   (일부 드래그 저장 후 나중에 말풍선 전체 저장은 허용)
+ * - selected는 기본 false (모르는 새 선택이 5개를 넘지 않도록 사용자가 직접 선택)
  */
 export function addNote(roomId, input, options = {}) {
   if (!roomId) {
@@ -116,11 +119,10 @@ export function addNote(roomId, input, options = {}) {
       source === 'pin' && typeof input?.messageId === 'string' && input.messageId
         ? input.messageId
         : null;
-    const isSelection = Boolean(options.isSelection);
 
     if (source === 'pin' && messageId) {
       const duplicate = data.notes.find(
-        (n) => n.messageId === messageId && (!isSelection || n.text === text)
+        (n) => n.messageId === messageId && n.text === text
       );
       if (duplicate) {
         return { added: false, reason: 'DUPLICATE', note: duplicate };
@@ -137,10 +139,7 @@ export function addNote(roomId, input, options = {}) {
           : null,
       source,
       messageId,
-      selected:
-        typeof input?.selected === 'boolean'
-          ? input.selected
-          : source === 'pin',
+      selected: Boolean(input?.selected),
       createdAt: new Date().toISOString(),
     };
 

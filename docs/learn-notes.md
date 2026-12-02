@@ -30,7 +30,7 @@
 2. 여기서: 방별 노트(`notes:<roomId>`)와 설정(`settings`)은 `local`에 두고, 서비스 워커가 잠들었다 깨어나도 `tabId → 방 정보`를 잃지 않게 `tabRooms`는 `session`에 보관.
 3. 쓰는 API: `chrome.storage.local.get/set`, `chrome.storage.session.get/set`, `chrome.storage.onChanged.addListener`.
 4. 위치: `src/storage.js`, `src/background.js`, `panel/panel.js`, `src/content.js`.
-5. 흔한 실수: `localStorage`와 달리 전부 `Promise`(비동기)라 `await`를 빼먹으면 저장 전 값을 읽는다. 또 content에서 저장한 내용을 패널에 반영할 때 별도 메시지 대신 `onChanged`를 구독하면 동기화가 훨씬 단순하다.
+5. 흔한 실수: `localStorage`와 달리 전부 `Promise`(비동기)라 `await`를 빼먹으면 저장 전 값을 읽는다. 또 패널과 content(iframe)는 서로 다른 JS 실행 컨텍스트이므로 같은 순간에 양쪽에서 동시에 읽고-수정-쓰기 하면 한쪽 변경이 덮일 수 있다는 한계가 있다(완전한 직렬화가 필요하면 background 단일 writer로 모아야 한다).
 
 ### `chrome.sidePanel`
 1. 크롬 오른쪽에 붙는 확장 전용 사이드 패널 API(브라우저 기본 북마크 패널과 같은 자리).
@@ -41,9 +41,9 @@
 
 ### `MutationObserver`
 1. DOM 트리가 바뀔 때마다 콜백을 호출해 주는 브라우저 내장 이벤트 리스너(Java의 옵저버 패턴).
-2. 여기서: zeta 대화 목록은 가상 스크롤이라 화면에 보이는 말풍선만 DOM에 생겼다 사라진다. 새 말풍선이 마운트될 때마다 📌 버튼을 달고, 바깥 페이지(`zeta-ai.io`) SPA 주소 변경을 감지하는 데 사용.
+2. 여기서: zeta 대화 목록은 가상 스크롤이라 화면에 보이는 말풍선만 DOM에 생겼다 사라진다. 새 말풍선이 마운트될 때마다 📌 버튼을 다는 데 사용.
 3. 쓰는 API: `new MutationObserver(cb)`, `observer.observe(target, { childList: true, subtree: true })`.
-4. 위치: `src/content.js`, `src/room-id.js`.
+4. 위치: `src/content.js`.
 5. 흔한 실수: 콜백 안에서 DOM을 바로 수정하면 변경이 연쇄 호출돼 느려지므로, 이미 붙은 요소는 건너뛰고 `requestAnimationFrame`으로 한 프레임에 한 번만 스캔한다.
 
 ### React 제어 입력칸 채우기 (네이티브 `value` setter + `input` 이벤트)

@@ -92,6 +92,7 @@ export function extractMessageText(messageEl) {
 
   const raw = serializeChatNode(body);
   return raw
+    .replace(/\r\n?/g, '\n')
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n[ \t]+/g, '\n')
     .replace(/\n{2,}/g, '\n')
@@ -148,7 +149,8 @@ export function getComposerInput(root = document) {
 
 /**
  * zeta 입력칸에 텍스트 채우기 (React 제어 컴포넌트 대응: 네이티브 setter + input 이벤트)
- * 절대 원칙: 입력칸 채우기까지만 하며, 보내기 버튼은 절대 누르지 않는다.
+ * - 이미 쓰던 글이 있으면 덮어쓰지 않고 줄바꿈 뒤 이어 붙인다 (주도권 보호).
+ * - 절대 원칙: 입력칸 채우기까지만 하며, 보내기 버튼은 절대 누르지 않는다.
  */
 export function fillComposerInput(text, root = document) {
   const textarea = getComposerInput(root);
@@ -156,7 +158,11 @@ export function fillComposerInput(text, root = document) {
     return { ok: false, reason: 'NO_INPUT' };
   }
 
-  const nextValue = String(text ?? '');
+  const incoming = String(text ?? '');
+  const existing = String(textarea.value ?? '');
+  const hasExisting = existing.trim().length > 0;
+  const nextValue = hasExisting ? `${existing.replace(/\s+$/, '')}\n${incoming}` : incoming;
+
   const proto =
     typeof HTMLTextAreaElement !== 'undefined' ? HTMLTextAreaElement.prototype : null;
   const nativeSetter = proto
@@ -181,5 +187,5 @@ export function fillComposerInput(text, root = document) {
     textarea.setSelectionRange(end, end);
   }
 
-  return { ok: true };
+  return { ok: true, appended: hasExisting };
 }

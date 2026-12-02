@@ -6,6 +6,8 @@
 // - 외부 네트워크 요청 없음
 
 import {
+  getChatLog,
+  getComposerInput,
   getMessageElements,
   getMessageId,
   getSpeakerName,
@@ -29,6 +31,8 @@ const DEFAULT_TAG = '사건'; // plan.md 4장 1번 기본값
 
 let currentRoomId = null;
 let lastSentTitle = null;
+let staleTitleFromPrevRoom = null;
+let staleTitleTimer = null;
 let pinnedMessageIds = new Set();
 let activePopover = null;
 let toastEl = null;
@@ -231,10 +235,28 @@ async function fetchCurrentRoom() {
 async function applyRoomId(nextRoomId) {
   const normalized = typeof nextRoomId === 'string' && nextRoomId ? nextRoomId : null;
   const changed = currentRoomId !== normalized;
+  const switchedBetweenRooms = Boolean(currentRoomId && normalized && changed);
+  const prevTitle = lastSentTitle || getRoomTitle();
+
   currentRoomId = normalized;
   if (changed) {
     lastSentTitle = null;
     closePopover();
+    if (staleTitleTimer) {
+      clearTimeout(staleTitleTimer);
+      staleTitleTimer = null;
+    }
+    if (switchedBetweenRooms && prevTitle) {
+      // 방 A→B 전환 직후 헤더 DOM이 아직 A 제목을 보여 줄 때 B에 A 제목을 쓰지 않도록 보류
+      staleTitleFromPrevRoom = prevTitle;
+      staleTitleTimer = setTimeout(() => {
+        staleTitleFromPrevRoom = null;
+        staleTitleTimer = null;
+        reportRoomTitleIfNeeded();
+      }, 1500);
+    } else {
+      staleTitleFromPrevRoom = null;
+    }
   }
   await refreshPinnedSet();
   reportRoomTitleIfNeeded();
@@ -260,7 +282,16 @@ async function refreshPinnedSet() {
 function reportRoomTitleIfNeeded() {
   if (!currentRoomId) return;
   const title = getRoomTitle();
-  if (!title || title === lastSentTitle) return;
+  if (!title) return;
+  if (staleTitleFromPrevRoom && title === staleTitleFromPrevRoom) return;
+  if (staleTitleFromPrevRoom && title !== staleTitleFromPrevRoom) {
+    staleTitleFromPrevRoom = null;
+    if (staleTitleTimer) {
+      clearTimeout(staleTitleTimer);
+      staleTitleTimer = null;
+    }
+  }
+  if (title === lastSentTitle) return;
   lastSentTitle = title;
 
   try {
@@ -393,6 +424,8 @@ async function handleSavePin({ text, tag, speaker, messageId, isSelection }) {
   }
 
   const roomTitle = getRoomTitle();
+  const safeRoomTitle =
+    staleTitleFromPrevRoom && roomTitle === staleTitleFromPrevRoom ? null : roomTitle;
   const res = await addNote(
     currentRoomId,
     {
@@ -401,9 +434,9 @@ async function handleSavePin({ text, tag, speaker, messageId, isSelection }) {
       speaker,
       source: 'pin',
       messageId,
-      selected: true,
+      selected: false, // 모르는 새 선택이 5개를 넘지 않도록 사용자가 패널에서 선택
     },
-    { roomTitle, isSelection }
+    { roomTitle: safeRoomTitle, isSelection }
   );
 
   if (res.added) {
@@ -519,6 +552,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
 
   if (msg.type === 'FILL_INPUT') {
+    // 입력칸도 대화 목록도 없는 보조 iframe이면 응답하지 않아 실제 대화 프레임의 응답이 채택되게 한다.
+    const hasInput = Boolean(getComposerInput());
+    if (!hasInput && !getChatLog()) return false;
+
     // 입력칸에 채우기만 한다. 보내기 버튼은 절대 누르지 않는다.
     const result = fillComposerInput(msg.text);
     sendResponse(result);

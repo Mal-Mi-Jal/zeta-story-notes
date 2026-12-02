@@ -30,20 +30,7 @@ function checkUrl(force = false) {
 // 초기 보고
 checkUrl(true);
 
-// 브라우저 뒤로·앞으로 이동 감지
+// 브라우저 뒤로·앞으로 이동 및 SPA(pushState) 라우팅 감지
 window.addEventListener('popstate', () => checkUrl());
 window.addEventListener('hashchange', () => checkUrl());
-
-// SPA(Next.js 등) 라우팅은 isolated world에서 history.pushState를 직접 가로챌 수 없어
-// DOM 변화 시 URL 문자열 비교 + 가벼운 주기 확인을 병행한다.
-const observer = new MutationObserver(() => {
-  if (window.location.href !== lastHref) {
-    checkUrl();
-  }
-});
-
-if (document.documentElement) {
-  observer.observe(document.documentElement, { childList: true, subtree: true });
-}
-
-setInterval(() => checkUrl(), 1000);
+setInterval(() => checkUrl(), 500);

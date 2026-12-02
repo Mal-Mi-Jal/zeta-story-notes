@@ -43,6 +43,7 @@ const state = {
   newNoteTag: '사건', // plan.md 4장 1번 기본값: 사건
   addFormOpen: false,
   editingNoteId: null,
+  editDraft: null, // 수정 중인 노트 임시 보관 (체크박스·외부 핀 저장 시 편집 유실 방지)
   confirmDeleteId: null,
   draggingNoteId: null,
   onboardingVisible: true,
@@ -310,7 +311,7 @@ async function applyActiveRoom({ tabId, roomId, roomTitle }) {
 
   if (prevRoomId !== state.roomId) {
     state.activeTag = '전체';
-    state.editingNoteId = null;
+    clearEditingNote();
     state.confirmDeleteId = null;
     state.addFormOpen = false;
     closeRecapSheetImmediate();
@@ -332,6 +333,25 @@ async function applyActiveRoom({ tabId, roomId, roomTitle }) {
 // ============================================================================
 // 렌더링
 // ============================================================================
+
+function startEditingNote(note) {
+  state.editingNoteId = note.id;
+  state.editDraft = {
+    noteId: note.id,
+    text: note.text,
+    tag: note.tag,
+    speaker: note.speaker || '',
+    focusedField: 'text',
+    selStart: note.text.length,
+    selEnd: note.text.length,
+    shouldRestoreFocus: true,
+  };
+}
+
+function clearEditingNote() {
+  state.editingNoteId = null;
+  state.editDraft = null;
+}
 
 function renderFixedTips() {
   els.guideList.textContent = '';
@@ -585,7 +605,11 @@ function createNoteCardElement(note) {
   editBtn.appendChild(ICONS.edit());
   editBtn.addEventListener('click', () => {
     state.confirmDeleteId = null;
-    state.editingNoteId = isEditing ? null : note.id;
+    if (isEditing) {
+      clearEditingNote();
+    } else {
+      startEditingNote(note);
+    }
     renderNoteList();
   });
   actions.appendChild(editBtn);
@@ -597,7 +621,7 @@ function createNoteCardElement(note) {
   deleteBtn.setAttribute('aria-label', '노트 삭제');
   deleteBtn.appendChild(ICONS.trash());
   deleteBtn.addEventListener('click', () => {
-    state.editingNoteId = null;
+    clearEditingNote();
     state.confirmDeleteId = isConfirmingDelete ? null : note.id;
     renderNoteList();
   });
@@ -659,7 +683,10 @@ function createNoteCardElement(note) {
 }
 
 function createInlineEditForm(note) {
-  let draftTag = note.tag;
+  if (!state.editDraft || state.editDraft.noteId !== note.id) {
+    startEditingNote(note);
+  }
+  const draft = state.editDraft;
 
   const form = document.createElement('form');
   form.className = 'sn-edit-box';
@@ -667,8 +694,18 @@ function createInlineEditForm(note) {
   const textarea = document.createElement('textarea');
   textarea.className = 'sn-textarea';
   textarea.rows = 3;
-  textarea.value = note.text;
+  textarea.value = draft.text;
   textarea.setAttribute('aria-label', '노트 내용 수정');
+  const syncTextSelection = () => {
+    draft.text = textarea.value;
+    draft.focusedField = 'text';
+    draft.selStart = textarea.selectionStart ?? textarea.value.length;
+    draft.selEnd = textarea.selectionEnd ?? textarea.value.length;
+  };
+  textarea.addEventListener('input', syncTextSelection);
+  textarea.addEventListener('focus', syncTextSelection);
+  textarea.addEventListener('keyup', syncTextSelection);
+  textarea.addEventListener('click', syncTextSelection);
   form.appendChild(textarea);
 
   const tagPicker = document.createElement('div');
@@ -677,8 +714,9 @@ function createInlineEditForm(note) {
   tagPicker.setAttribute('aria-label', '노트 태그 변경');
 
   const rerenderPicker = () => {
-    renderTagPicker(tagPicker, draftTag, (tag) => {
-      draftTag = tag;
+    renderTagPicker(tagPicker, draft.tag, (tag) => {
+      draft.tag = tag;
+      draft.focusedField = null;
       rerenderPicker();
     });
   };
@@ -689,9 +727,19 @@ function createInlineEditForm(note) {
   speakerInput.type = 'text';
   speakerInput.className = 'sn-input';
   speakerInput.maxLength = 30;
-  speakerInput.value = note.speaker || '';
+  speakerInput.value = draft.speaker;
   speakerInput.placeholder = '화자 (선택, 비워 두면 표시 안 함)';
   speakerInput.setAttribute('aria-label', '화자 수정');
+  const syncSpeakerSelection = () => {
+    draft.speaker = speakerInput.value;
+    draft.focusedField = 'speaker';
+    draft.selStart = speakerInput.selectionStart ?? speakerInput.value.length;
+    draft.selEnd = speakerInput.selectionEnd ?? speakerInput.value.length;
+  };
+  speakerInput.addEventListener('input', syncSpeakerSelection);
+  speakerInput.addEventListener('focus', syncSpeakerSelection);
+  speakerInput.addEventListener('keyup', syncSpeakerSelection);
+  speakerInput.addEventListener('click', syncSpeakerSelection);
   form.appendChild(speakerInput);
 
   const actions = document.createElement('div');
@@ -702,7 +750,7 @@ function createInlineEditForm(note) {
   cancelBtn.className = 'sn-btn sn-btn-secondary';
   cancelBtn.textContent = '취소';
   cancelBtn.addEventListener('click', () => {
-    state.editingNoteId = null;
+    clearEditingNote();
     renderNoteList();
   });
 
@@ -725,10 +773,11 @@ function createInlineEditForm(note) {
       return;
     }
     const spk = speakerInput.value.trim();
-    state.editingNoteId = null;
+    const nextTag = draft.tag;
+    clearEditingNote();
     await updateNote(state.roomId, note.id, {
       text: trimmed,
-      tag: draftTag,
+      tag: nextTag,
       speaker: spk || null,
     });
     showToast('노트를 수정했어요');
@@ -738,15 +787,25 @@ function createInlineEditForm(note) {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       form.requestSubmit();
     } else if (e.key === 'Escape') {
-      state.editingNoteId = null;
+      clearEditingNote();
       renderNoteList();
     }
   });
 
-  queueMicrotask(() => {
-    textarea.focus();
-    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
-  });
+  if (draft.shouldRestoreFocus) {
+    const field = draft.focusedField;
+    const start = draft.selStart;
+    const end = draft.selEnd;
+    draft.shouldRestoreFocus = false;
+    queueMicrotask(() => {
+      const target = field === 'speaker' ? speakerInput : field === 'text' ? textarea : null;
+      if (!target) return;
+      target.focus();
+      if (typeof target.setSelectionRange === 'function') {
+        target.setSelectionRange(start, end);
+      }
+    });
+  }
 
   return form;
 }
@@ -960,7 +1019,11 @@ async function insertRecapToZetaInput() {
     if (res?.ok) {
       state.recapInitialText = els.recapTextarea.value;
       closeRecapSheetImmediate();
-      showToast('입력칸에 채웠어요. 확인 후 직접 보내세요.');
+      showToast(
+        res.appended
+          ? '쓰던 글 뒤에 이어서 채웠어요. 확인 후 직접 보내세요.'
+          : '입력칸에 채웠어요. 확인 후 직접 보내세요.'
+      );
     } else if (res?.reason === 'NO_INPUT') {
       showToast('입력칸을 찾지 못했어요. 대화방에서 프로필을 선택했는지 확인해 주세요.');
     } else {
@@ -1216,6 +1279,18 @@ function subscribeExtensionEvents() {
       state.notes = Array.isArray(nextData?.notes) ? nextData.notes : [];
       if (nextData?.roomTitle) {
         state.roomTitle = nextData.roomTitle;
+      }
+      if (state.editingNoteId) {
+        const stillExists = state.notes.some((n) => n.id === state.editingNoteId);
+        if (!stillExists) {
+          clearEditingNote();
+        } else if (
+          state.editDraft &&
+          document.activeElement?.closest?.('.sn-edit-box')
+        ) {
+          // 사용자가 편집칸에 입력 중일 때 외부 저장이 와도 포커스와 커서 유지
+          state.editDraft.shouldRestoreFocus = true;
+        }
       }
       renderAll();
     }

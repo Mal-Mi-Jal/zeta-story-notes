@@ -251,21 +251,23 @@ test('fixture: 캐릭터 말풍선 화자 추출, 내레이터·아바타 없는
   assert.equal(getSpeakerName(plain), null);
 });
 
-test('fixture: 본문 추출 시 지문(em)은 *…*로 감싸 보존한다', () => {
-  const doc = parseFixtureHtml(fixtureHtml);
-  const [narrator, character, plain] = getMessageElements(doc);
-  assert.equal(
-    extractMessageText(narrator),
-    '*가을 바람이 캠퍼스 광장을 스쳐 지나갔다.*'
-  );
-  assert.equal(
-    extractMessageText(character),
-    '*도서관 앞 분수대를 가리키며 웃었다.*\n내일 저녁 6시에 여기서 만나 축제 부스 준비해요.'
-  );
-  assert.equal(
-    extractMessageText(plain),
-    '좋아요, 내일 6시에 도서관 앞에서 뵐게요.'
-  );
+test('fixture: 본문 추출 시 지문(em)은 *…*로 감싸 보존한다 (Windows CRLF 포함)', () => {
+  for (const html of [fixtureHtml, fixtureHtml.replace(/\r?\n/g, '\r\n')]) {
+    const doc = parseFixtureHtml(html);
+    const [narrator, character, plain] = getMessageElements(doc);
+    assert.equal(
+      extractMessageText(narrator),
+      '*가을 바람이 캠퍼스 광장을 스쳐 지나갔다.*'
+    );
+    assert.equal(
+      extractMessageText(character),
+      '*도서관 앞 분수대를 가리키며 웃었다.*\n내일 저녁 6시에 여기서 만나 축제 부스 준비해요.'
+    );
+    assert.equal(
+      extractMessageText(plain),
+      '좋아요, 내일 6시에 도서관 앞에서 뵐게요.'
+    );
+  }
 });
 
 test('fillComposerInput: 입력칸에 값을 채우고 input 이벤트를 발생시키며 보내기 버튼은 절대 누르지 않는다', () => {
@@ -277,11 +279,23 @@ test('fillComposerInput: 입력칸에 값을 채우고 input 이벤트를 발생
   input.addEventListener('input', (e) => events.push(e));
 
   const res = fillComposerInput('*지금까지: 하린은 존댓말을 쓴다.*', doc);
-  assert.deepEqual(res, { ok: true });
+  assert.deepEqual(res, { ok: true, appended: false });
   assert.equal(input.value, '*지금까지: 하린은 존댓말을 쓴다.*');
   assert.equal(events.length, 1);
   assert.equal(events[0].bubbles, true);
   assert.equal(input._focused, true);
+  assert.equal(sendBtn._clicked, false);
+});
+
+test('fillComposerInput: 이미 쓰던 글이 있으면 덮어쓰지 않고 줄바꿈 뒤 이어 붙인다', () => {
+  const doc = parseFixtureHtml(fixtureHtml);
+  const input = getComposerInput(doc);
+  const sendBtn = doc.querySelector('[data-testid="chat-send-button"]');
+  input.value = '내가 먼저 쓰던 대사';
+
+  const res = fillComposerInput('*지금까지: 하린은 존댓말을 쓴다.*', doc);
+  assert.deepEqual(res, { ok: true, appended: true });
+  assert.equal(input.value, '내가 먼저 쓰던 대사\n*지금까지: 하린은 존댓말을 쓴다.*');
   assert.equal(sendBtn._clicked, false);
 });
 
