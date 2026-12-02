@@ -44,10 +44,12 @@ const state = {
   addFormOpen: false,
   editingNoteId: null,
   editDraft: null, // 수정 중인 노트 임시 보관 (체크박스·외부 핀 저장 시 편집 유실 방지)
+  expandedQuoteIds: new Set(), // "원문 보기"가 펼쳐진 노트 id 목록
   confirmDeleteId: null,
   draggingNoteId: null,
   onboardingVisible: true,
   guideCollapsed: false,
+  lastHintsCount: 0,
   recapInitialText: '',
   settings: { ...DEFAULT_SETTINGS },
   toastTimer: null,
@@ -97,6 +99,7 @@ const els = {
   recapCharCount: document.getElementById('recap-char-count'),
   recapHints: document.getElementById('recap-hints'),
   guideCard: document.getElementById('guide-card'),
+  guideHead: document.getElementById('guide-head'),
   btnToggleGuide: document.getElementById('btn-toggle-guide'),
   guideBody: document.getElementById('guide-body'),
   guideList: document.getElementById('guide-list'),
@@ -312,6 +315,7 @@ async function applyActiveRoom({ tabId, roomId, roomTitle }) {
   if (prevRoomId !== state.roomId) {
     state.activeTag = '전체';
     clearEditingNote();
+    state.expandedQuoteIds.clear();
     state.confirmDeleteId = null;
     state.addFormOpen = false;
     closeRecapSheetImmediate();
@@ -638,6 +642,36 @@ function createNoteCardElement(note) {
     textP.className = 'sn-note-text';
     textP.textContent = note.text;
     li.appendChild(textP);
+
+    if (typeof note.quote === 'string' && note.quote.trim()) {
+      const quoteWrap = document.createElement('div');
+      quoteWrap.className = 'sn-quote-wrap';
+
+      const isOpen = state.expandedQuoteIds.has(note.id);
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'sn-quote-toggle';
+      toggleBtn.setAttribute('aria-expanded', String(isOpen));
+      toggleBtn.textContent = isOpen ? '원문 접기 ▴' : '원문 보기 ▾';
+      toggleBtn.addEventListener('click', () => {
+        if (state.expandedQuoteIds.has(note.id)) {
+          state.expandedQuoteIds.delete(note.id);
+        } else {
+          state.expandedQuoteIds.add(note.id);
+        }
+        renderNoteList();
+      });
+      quoteWrap.appendChild(toggleBtn);
+
+      if (isOpen) {
+        const quoteBox = document.createElement('blockquote');
+        quoteBox.className = 'sn-quote-box';
+        quoteBox.textContent = note.quote;
+        quoteWrap.appendChild(quoteBox);
+      }
+
+      li.appendChild(quoteWrap);
+    }
   }
 
   // 인라인 삭제 확인 바
@@ -889,12 +923,16 @@ function closeRecapSheetImmediate() {
 }
 
 function renderGuideVisibility() {
-  const hidden = state.settings.hideGuide;
-  els.guideCard.hidden = hidden;
-  els.guideRestoreWrap.hidden = !hidden;
+  const hideTips = state.settings.hideGuide;
+  const hasActiveHints = state.lastHintsCount > 0;
 
-  if (!hidden) {
-    els.guideBody.hidden = state.guideCollapsed;
+  els.guideHead.hidden = hideTips;
+  els.guideBody.hidden = hideTips || state.guideCollapsed;
+  // 고정 팁을 숨겼더라도 규칙 힌트(QUOTE_LIKE 등)가 있으면 가이드 카드를 표시
+  els.guideCard.hidden = hideTips && !hasActiveHints;
+  els.guideRestoreWrap.hidden = !hideTips;
+
+  if (!hideTips) {
     els.btnToggleGuide.setAttribute('aria-expanded', String(!state.guideCollapsed));
     const label = state.guideCollapsed ? '가이드 팁 펼치기' : '가이드 팁 접기';
     els.btnToggleGuide.title = label;
@@ -924,10 +962,14 @@ function updateRecapMetaAndHints() {
 
 function renderHints(hints, hasText) {
   els.recapHints.textContent = '';
+  const list = Array.isArray(hints) ? hints : [];
+  state.lastHintsCount = hasText ? list.length : 0;
+  renderGuideVisibility();
 
   if (!hasText) return;
 
-  if (hints.length === 0) {
+  if (list.length === 0) {
+    if (state.settings.hideGuide) return;
     const okRow = document.createElement('div');
     okRow.className = 'sn-hint-item';
 
@@ -944,9 +986,10 @@ function renderHints(hints, hasText) {
     return;
   }
 
-  for (const hint of hints) {
+  for (const hint of list) {
     const row = document.createElement('div');
-    row.className = 'sn-hint-item';
+    row.className =
+      hint.code === 'QUOTE_LIKE' ? 'sn-hint-item is-quote' : 'sn-hint-item';
 
     const iconSpan = document.createElement('span');
     iconSpan.className =
@@ -955,7 +998,18 @@ function renderHints(hints, hasText) {
     row.appendChild(iconSpan);
 
     const body = document.createElement('div');
-    body.appendChild(document.createTextNode(hint.message || ''));
+    if (hint.code === 'QUOTE_LIKE') {
+      const tagSpan = document.createElement('span');
+      tagSpan.className = 'sn-hint-tag';
+      tagSpan.textContent = '대사 주의';
+      body.appendChild(tagSpan);
+    }
+
+    const fallbackMsg =
+      hint.code === 'QUOTE_LIKE'
+        ? '대사 원문 대신 사실 한 줄로 바꿔 적어 보세요.'
+        : '';
+    body.appendChild(document.createTextNode(hint.message || fallbackMsg));
 
     if (hint.where) {
       const whereBadge = document.createElement('span');
@@ -1020,8 +1074,8 @@ async function insertRecapToZetaInput() {
       state.recapInitialText = els.recapTextarea.value;
       closeRecapSheetImmediate();
       showToast(
-        res.appended
-          ? '쓰던 글 뒤에 이어서 채웠어요. 확인 후 직접 보내세요.'
+        res.prepended
+          ? '쓰던 글 앞에 기억 상기를 붙였어요. 확인 후 직접 보내세요.'
           : '입력칸에 채웠어요. 확인 후 직접 보내세요.'
       );
     } else if (res?.reason === 'NO_INPUT') {
