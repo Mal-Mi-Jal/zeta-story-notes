@@ -97,7 +97,7 @@ function injectStyles() {
     .sn-popover {
       position: fixed;
       z-index: 99999;
-      width: 248px;
+      width: 288px;
       background: #212122;
       color: #ffffff;
       border: 1px solid #333333;
@@ -111,10 +111,10 @@ function injectStyles() {
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      margin-bottom: 6px;
+      margin-bottom: 8px;
     }
     .sn-popover-title {
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 600;
       color: #ffffff;
     }
@@ -136,11 +136,46 @@ function injectStyles() {
       background: #333333;
       color: #ffffff;
     }
+    .sn-popover-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+      color: #ffffff;
+      margin-bottom: 4px;
+    }
+    .sn-popover-hint {
+      margin: 0 0 6px;
+      font-size: 11px;
+      line-height: 1.4;
+      color: rgba(255, 255, 255, 0.55);
+    }
+    .sn-popover-input {
+      width: 100%;
+      box-sizing: border-box;
+      margin: 0 0 8px;
+      padding: 8px 10px;
+      border: 1px solid #333333;
+      border-radius: 6px;
+      background: #151516;
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 13px;
+      line-height: 1.45;
+      resize: vertical;
+      min-height: 54px;
+    }
+    .sn-popover-input:focus {
+      outline: none;
+      border-color: #6728ff;
+    }
+    .sn-popover-input::placeholder {
+      color: #595b63;
+    }
     .sn-popover-preview {
       margin: 0 0 10px;
-      font-size: 12px;
+      font-size: 11px;
       line-height: 1.4;
-      color: rgba(255, 255, 255, 0.7);
+      color: rgba(255, 255, 255, 0.5);
       background: #151516;
       border-radius: 6px;
       padding: 6px 8px;
@@ -154,12 +189,13 @@ function injectStyles() {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
+      margin-bottom: 10px;
     }
     .sn-popover-chip {
       border: none;
       border-radius: 9999px;
       background: #333333;
-      color: rgba(255, 255, 255, 0.85);
+      color: rgba(255, 255, 255, 0.8);
       font-size: 12px;
       font-weight: 500;
       padding: 5px 10px;
@@ -167,10 +203,32 @@ function injectStyles() {
       transition: background-color 0.12s ease, color 0.12s ease;
     }
     .sn-popover-chip:hover {
+      color: #ffffff;
+    }
+    .sn-popover-chip.is-selected {
       background: #6728ff;
       color: #ffffff;
     }
-    .sn-popover-chip.is-default {
+    .sn-popover-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+    .sn-popover-btn {
+      height: 32px;
+      padding: 0 12px;
+      border: none;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .sn-popover-btn-cancel {
+      background: #333333;
+      color: rgba(255, 255, 255, 0.85);
+    }
+    .sn-popover-btn-save {
       background: #6728ff;
       color: #ffffff;
     }
@@ -320,8 +378,23 @@ function getSelectedTextInside(messageEl) {
 }
 
 // ============================================================================
-// 태그 선택 팝오버
+// 핀 저장 팝오버 ("기억할 한 줄" + 태그 선택, 원문은 quote로 보관)
 // ============================================================================
+
+function extractFirstSentence(text) {
+  const cleaned = String(text ?? '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/\*/g, '')
+    .trim();
+  if (!cleaned) return '';
+  const firstLine =
+    cleaned
+      .split('\n')
+      .map((line) => line.trim())
+      .find(Boolean) || '';
+  const match = firstLine.match(/^.+?[.!?。…](?=\s|$)/);
+  return (match ? match[0] : firstLine).trim();
+}
 
 function closePopover() {
   if (activePopover) {
@@ -333,67 +406,147 @@ function closePopover() {
 function openTagPopover(anchorBtn, messageEl, selectedText) {
   closePopover();
 
-  const isSelection = Boolean(selectedText);
-  const textToSave = isSelection ? selectedText : extractMessageText(messageEl);
-  if (!textToSave) {
+  const fullQuote = extractMessageText(messageEl);
+  const initialFact = (selectedText || extractFirstSentence(fullQuote)).trim();
+  if (!fullQuote && !initialFact) {
     showToast('저장할 텍스트가 없어요');
     return;
   }
 
   const messageId = getMessageId(messageEl);
   const speaker = getSpeakerName(messageEl);
+  let selectedTag = DEFAULT_TAG;
 
   const popover = document.createElement('div');
   popover.className = 'sn-popover';
   popover.setAttribute('role', 'dialog');
-  popover.setAttribute('aria-label', '이야기 노트 태그 선택');
+  popover.setAttribute('aria-label', '이야기 노트에 사실 한 줄 저장');
 
   const head = document.createElement('div');
   head.className = 'sn-popover-head';
 
   const title = document.createElement('span');
   title.className = 'sn-popover-title';
-  title.textContent = isSelection ? '선택한 부분 저장 · 태그 선택' : '이야기 노트에 저장 · 태그 선택';
+  title.textContent = '이야기 노트에 저장';
   head.appendChild(title);
 
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'sn-popover-close';
   closeBtn.textContent = '✕';
-  closeBtn.title = '태그 선택 닫기';
-  closeBtn.setAttribute('aria-label', '태그 선택 닫기');
+  closeBtn.title = '저장 창 닫기';
+  closeBtn.setAttribute('aria-label', '저장 창 닫기');
   closeBtn.addEventListener('click', closePopover);
   head.appendChild(closeBtn);
 
   popover.appendChild(head);
 
-  const preview = document.createElement('p');
-  preview.className = 'sn-popover-preview';
-  preview.textContent = speaker ? `${speaker}: ${textToSave}` : textToSave;
-  popover.appendChild(preview);
+  const form = document.createElement('form');
+
+  const label = document.createElement('label');
+  label.className = 'sn-popover-label';
+  label.textContent = '기억할 한 줄';
+  form.appendChild(label);
+
+  const hint = document.createElement('p');
+  hint.className = 'sn-popover-hint';
+  hint.textContent = '대사 대신 사실 한 줄로 적어 주세요 (예: 아이리엘은 교장이다)';
+  form.appendChild(hint);
+
+  const input = document.createElement('textarea');
+  input.className = 'sn-popover-input';
+  input.rows = 2;
+  input.value = initialFact;
+  input.placeholder = '예: 아이리엘은 교장이다';
+  input.setAttribute('aria-label', '기억할 한 줄');
+  form.appendChild(input);
+
+  if (fullQuote) {
+    const preview = document.createElement('p');
+    preview.className = 'sn-popover-preview';
+    preview.textContent = speaker ? `원문 (${speaker}): ${fullQuote}` : `원문: ${fullQuote}`;
+    form.appendChild(preview);
+  }
 
   const tagsWrap = document.createElement('div');
   tagsWrap.className = 'sn-popover-tags';
+  tagsWrap.setAttribute('role', 'radiogroup');
+  tagsWrap.setAttribute('aria-label', '태그 선택');
+
+  const chipButtons = [];
+  const updateChipSelection = () => {
+    for (const chip of chipButtons) {
+      const isSelected = chip.dataset.tag === selectedTag;
+      chip.classList.toggle('is-selected', isSelected);
+      chip.setAttribute('aria-checked', String(isSelected));
+    }
+  };
 
   for (const tag of VALID_TAGS) {
     const chip = document.createElement('button');
     chip.type = 'button';
-    chip.className = tag === DEFAULT_TAG ? 'sn-popover-chip is-default' : 'sn-popover-chip';
+    chip.className = 'sn-popover-chip';
+    chip.dataset.tag = tag;
+    chip.setAttribute('role', 'radio');
     chip.textContent = tag;
-    chip.addEventListener('click', async () => {
-      await handleSavePin({
-        text: textToSave,
-        tag,
-        speaker,
-        messageId,
-        isSelection,
-      });
-      closePopover();
+    chip.addEventListener('click', () => {
+      selectedTag = tag;
+      updateChipSelection();
     });
+    chipButtons.push(chip);
     tagsWrap.appendChild(chip);
   }
+  updateChipSelection();
+  form.appendChild(tagsWrap);
 
-  popover.appendChild(tagsWrap);
+  const actions = document.createElement('div');
+  actions.className = 'sn-popover-actions';
+
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.className = 'sn-popover-btn sn-popover-btn-cancel';
+  cancelBtn.textContent = '취소';
+  cancelBtn.addEventListener('click', closePopover);
+
+  const saveBtn = document.createElement('button');
+  saveBtn.type = 'submit';
+  saveBtn.className = 'sn-popover-btn sn-popover-btn-save';
+  saveBtn.textContent = '저장';
+
+  actions.appendChild(cancelBtn);
+  actions.appendChild(saveBtn);
+  form.appendChild(actions);
+
+  const submitSave = async () => {
+    const factLine = input.value.trim();
+    if (!factLine) {
+      showToast('기억할 한 줄을 입력해 주세요');
+      input.focus();
+      return;
+    }
+    await handleSavePin({
+      text: factLine,
+      quote: fullQuote,
+      tag: selectedTag,
+      speaker,
+      messageId,
+    });
+    closePopover();
+  };
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitSave();
+  });
+
+  input.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      submitSave();
+    }
+  });
+
+  popover.appendChild(form);
   document.body.appendChild(popover);
   activePopover = popover;
 
@@ -412,9 +565,12 @@ function openTagPopover(anchorBtn, messageEl, selectedText) {
   }
   popover.style.left = `${Math.round(left)}px`;
   popover.style.top = `${Math.round(top)}px`;
+
+  input.focus();
+  input.select();
 }
 
-async function handleSavePin({ text, tag, speaker, messageId, isSelection }) {
+async function handleSavePin({ text, quote, tag, speaker, messageId }) {
   if (!currentRoomId) {
     await fetchCurrentRoom();
   }
@@ -430,13 +586,14 @@ async function handleSavePin({ text, tag, speaker, messageId, isSelection }) {
     currentRoomId,
     {
       text,
+      quote,
       tag,
       speaker,
       source: 'pin',
       messageId,
       selected: false, // 모르는 새 선택이 5개를 넘지 않도록 사용자가 패널에서 선택
     },
-    { roomTitle: safeRoomTitle, isSelection }
+    { roomTitle: safeRoomTitle }
   );
 
   if (res.added) {
@@ -444,7 +601,7 @@ async function handleSavePin({ text, tag, speaker, messageId, isSelection }) {
     updateAllPinButtons();
     showToast('노트에 저장됨');
   } else if (res.reason === 'DUPLICATE') {
-    showToast('이미 저장된 말풍선이에요');
+    showToast('이미 같은 내용으로 저장된 말풍선이에요');
   } else {
     showToast('노트를 저장하지 못했어요');
   }

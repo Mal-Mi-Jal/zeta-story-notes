@@ -71,3 +71,8 @@
 
 - 2026-12-02 main ← claudeBranch(`fd47160`) → GeminiBranch(`1e632ca`) 순서로 merge. 충돌 없음 (Gemini가 앞서 claudeBranch를 합쳐 두었고, Claude 소유 파일은 양쪽이 같음을 diff로 확인).
 - 합친 뒤 `node --test` 50/50 통과, 규칙 grep(보내기 클릭·외부 요청·zeta-dom.js 밖 선택자)·fixture·manifest 파일 존재 모두 통과.
+
+### 2026-12-02 · `docs/api.md` 필드 추가 요청 (첫 실사용 반영)
+
+- **노트 `quote` 필드 추가 요청 (`docs/api.md` 2장)**: 핀 팝오버에서 사용자가 적은 "기억할 한 줄(사실 서술)"을 `text`에 저장하고, 말풍선 원문은 `quote`(`string | null`, `pin`일 때 말풍선 원문·`manual`은 `null`)에 따로 저장하도록 `src/storage.js`·`src/content.js`·`panel/panel.js`에 반영했습니다. 기억 상기(`recap.js`)에는 `text`만 사용합니다.
+- **`FILL_INPUT` 응답 `prepended` 참고 (`docs/api.md` 4장)**: 입력칸에 이미 쓰던 글이 있으면 그 앞에 기억 상기 문장 + 줄바꿈을 붙이고 `{ ok: true, prepended: true | false }`로 응답하도록 맞췄습니다.

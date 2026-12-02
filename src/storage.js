@@ -129,9 +129,15 @@ export function addNote(roomId, input, options = {}) {
       }
     }
 
+    const quote =
+      typeof input?.quote === 'string' && input.quote.trim()
+        ? input.quote.trim()
+        : null;
+
     const note = {
       id: generateNoteId(),
       text,
+      quote,
       tag: normalizeTag(input?.tag),
       speaker:
         typeof input?.speaker === 'string' && input.speaker.trim()

@@ -279,7 +279,7 @@ test('fillComposerInput: 입력칸에 값을 채우고 input 이벤트를 발생
   input.addEventListener('input', (e) => events.push(e));
 
   const res = fillComposerInput('*지금까지: 하린은 존댓말을 쓴다.*', doc);
-  assert.deepEqual(res, { ok: true, appended: false });
+  assert.deepEqual(res, { ok: true, prepended: false });
   assert.equal(input.value, '*지금까지: 하린은 존댓말을 쓴다.*');
   assert.equal(events.length, 1);
   assert.equal(events[0].bubbles, true);
@@ -287,15 +287,15 @@ test('fillComposerInput: 입력칸에 값을 채우고 input 이벤트를 발생
   assert.equal(sendBtn._clicked, false);
 });
 
-test('fillComposerInput: 이미 쓰던 글이 있으면 덮어쓰지 않고 줄바꿈 뒤 이어 붙인다', () => {
+test('fillComposerInput: 이미 쓰던 글이 있으면 그 앞에 기억 상기 문장 + 줄바꿈을 붙인다', () => {
   const doc = parseFixtureHtml(fixtureHtml);
   const input = getComposerInput(doc);
   const sendBtn = doc.querySelector('[data-testid="chat-send-button"]');
   input.value = '내가 먼저 쓰던 대사';
 
   const res = fillComposerInput('*지금까지: 하린은 존댓말을 쓴다.*', doc);
-  assert.deepEqual(res, { ok: true, appended: true });
-  assert.equal(input.value, '내가 먼저 쓰던 대사\n*지금까지: 하린은 존댓말을 쓴다.*');
+  assert.deepEqual(res, { ok: true, prepended: true });
+  assert.equal(input.value, '*지금까지: 하린은 존댓말을 쓴다.*\n내가 먼저 쓰던 대사');
   assert.equal(sendBtn._clicked, false);
 });
 
