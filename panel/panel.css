@@ -677,6 +677,38 @@ textarea:focus-visible {
   white-space: pre-wrap;
 }
 
+/* 접힌 원문 보기 (quote) */
+.sn-quote-wrap {
+  margin-top: 6px;
+  padding-left: 28px;
+}
+
+.sn-quote-toggle {
+  font-size: var(--sn-fs-caption);
+  font-weight: 500;
+  color: var(--sn-text-3);
+  padding: 2px 0;
+  transition: color 0.15s ease;
+}
+
+.sn-quote-toggle:hover {
+  color: var(--sn-text-2);
+}
+
+.sn-quote-box {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--sn-radius-btn);
+  background: var(--sn-bg);
+  border-left: 2px solid var(--sn-surface-2);
+  font-size: var(--sn-fs-caption);
+  line-height: 1.5;
+  color: var(--sn-text-3);
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
 /* 카드 안 인라인 수정 */
 .sn-edit-box {
   display: flex;
@@ -960,24 +992,38 @@ textarea:focus-visible {
   border-color: var(--sn-danger);
 }
 
-/* 규칙 기반 힌트 */
+/* 규칙 기반 힌트 (가이드 카드 내부) */
 .sn-hints {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  margin-top: 10px;
+}
+
+.sn-hints:empty {
+  display: none;
+}
+
+.sn-guide-head[hidden] + .sn-hints {
+  margin-top: 0;
 }
 
 .sn-hint-item {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 10px 12px;
-  border-radius: var(--sn-radius-card);
-  background: var(--sn-surface);
+  padding: 8px 10px;
+  border-radius: var(--sn-radius-btn);
+  background: var(--sn-bg);
   border: 1px solid var(--sn-surface-2);
   font-size: var(--sn-fs-caption);
   line-height: 1.45;
   color: var(--sn-text-2);
+}
+
+.sn-hint-item.is-quote {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: var(--sn-warn-soft);
 }
 
 .sn-hint-icon {
@@ -994,6 +1040,17 @@ textarea:focus-visible {
 
 .sn-hint-icon.is-ok {
   color: var(--sn-ok);
+}
+
+.sn-hint-tag {
+  display: inline-block;
+  margin-right: 5px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--sn-warn-soft);
+  color: var(--sn-warn);
+  font-size: var(--sn-fs-badge);
+  font-weight: 600;
 }
 
 .sn-hint-where {

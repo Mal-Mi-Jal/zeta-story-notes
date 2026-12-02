@@ -88,8 +88,8 @@
           <li class="sn-onboarding-step">
             <span class="sn-step-num" aria-hidden="true">1</span>
             <div class="sn-step-body">
-              <strong>말풍선의 📌로 모으기</strong>
-              <p>중요한 대사나 설정 위에 마우스를 올려 📌 버튼으로 저장해요.</p>
+              <strong>말풍선의 📌로 사실 한 줄 모으기</strong>
+              <p>중요한 말풍선에서 📌를 눌러 기억할 사실 한 줄을 저장해요(원문도 따로 보관돼요).</p>
             </div>
           </li>
           <li class="sn-onboarding-step">
@@ -102,8 +102,8 @@
           <li class="sn-onboarding-step">
             <span class="sn-step-num" aria-hidden="true">3</span>
             <div class="sn-step-body">
-              <strong>[기억 상기]로 입력칸에 넣고 직접 보내기</strong>
-              <p>미리보기를 다듬어 입력칸에 채운 뒤, 내용을 확인하고 직접 보내요.</p>
+              <strong>내 다음 말을 쓰고 → [기억 상기]로 앞에 붙여 → 직접 보내기</strong>
+              <p>zeta 입력칸에 다음 말을 쓴 뒤 [기억 상기]로 앞에 붙이고, 확인해 직접 보내요.</p>
             </div>
           </li>
         </ol>
@@ -251,12 +251,9 @@
           ></textarea>
         </div>
 
-        <!-- 규칙 기반 힌트 (guide.js 결과) -->
-        <div id="recap-hints" class="sn-hints" aria-live="polite"></div>
-
-        <!-- 가이드 카드: 고정 팁 (plan.md 4장 4번) -->
+        <!-- 가이드 카드: 규칙 기반 힌트(QUOTE_LIKE 포함) + 고정 팁 (plan.md 4장 4번) -->
         <section id="guide-card" class="sn-guide-card" aria-label="잘 먹히는 문장 쓰는 법 가이드">
-          <div class="sn-guide-head">
+          <div id="guide-head" class="sn-guide-head">
             <div class="sn-guide-title-wrap">
               <span class="sn-guide-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24">
@@ -281,6 +278,10 @@
               </svg>
             </button>
           </div>
+
+          <!-- 규칙 기반 힌트 (guide.js 결과: NEGATIVE, TOO_LONG, REPEAT, TOO_MANY, QUOTE_LIKE) -->
+          <div id="recap-hints" class="sn-hints" aria-live="polite"></div>
+
           <div id="guide-body" class="sn-guide-body">
             <!-- 고정 팁은 src/guide.js의 FIXED_TIPS에서 panel.js가 렌더링 -->
             <ul id="guide-list" class="sn-guide-list"></ul>

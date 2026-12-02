@@ -149,7 +149,7 @@ export function getComposerInput(root = document) {
 
 /**
  * zeta 입력칸에 텍스트 채우기 (React 제어 컴포넌트 대응: 네이티브 setter + input 이벤트)
- * - 이미 쓰던 글이 있으면 덮어쓰지 않고 줄바꿈 뒤 이어 붙인다 (주도권 보호).
+ * - 이미 쓰던 글이 있으면 덮어쓰지 않고 그 앞에 기억 상기 문장 + 줄바꿈을 붙인다 (주도권 보호).
  * - 절대 원칙: 입력칸 채우기까지만 하며, 보내기 버튼은 절대 누르지 않는다.
  */
 export function fillComposerInput(text, root = document) {
@@ -161,7 +161,7 @@ export function fillComposerInput(text, root = document) {
   const incoming = String(text ?? '');
   const existing = String(textarea.value ?? '');
   const hasExisting = existing.trim().length > 0;
-  const nextValue = hasExisting ? `${existing.replace(/\s+$/, '')}\n${incoming}` : incoming;
+  const nextValue = hasExisting ? `${incoming}\n${existing.replace(/^\s+/, '')}` : incoming;
 
   const proto =
     typeof HTMLTextAreaElement !== 'undefined' ? HTMLTextAreaElement.prototype : null;
@@ -187,5 +187,5 @@ export function fillComposerInput(text, root = document) {
     textarea.setSelectionRange(end, end);
   }
 
-  return { ok: true, appended: hasExisting };
+  return { ok: true, prepended: hasExisting };
 }
