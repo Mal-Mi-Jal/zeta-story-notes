@@ -79,3 +79,7 @@
 - 2026-12-02 (2차) main ← claudeBranch(`ae17d38`, QUOTE_LIKE·api.md quote/prepended) → GeminiBranch(`d188946`, 기억할 한 줄·quote 저장·앞붙이기). 충돌 없음, `node --test` 55/55, 규칙 검사 모두 통과.
 - 남은 것: `panel.js:959` `getHints`에 `notes`를 안 넘겨 QUOTE_LIKE가 노트별이 아니라 미리보기 문장 전체로만 검사됨 (api.md 5장).
 - 2026-12-02 사용자 요청으로 Claude가 Gemini 소유 `panel/panel.js`의 `getHints` 호출 한 곳만 고침: `notes: selectedNotes` 전달 (QUOTE_LIKE 노트별 검사).
+
+### 2026-12-02 · `docs/dom-notes.md` 기록 요청 (iframe sandbox `allow-forms` 없음)
+
+- `docs/dom-notes.md` 요청: **"iframe은 sandbox, allow-forms 없음 → form submit 금지"** (콘텐츠 스크립트에서는 `<form>` / `type="submit"` 대신 `<div>` + `type="button"` click + `keydown`으로 처리하도록 `src/content.js` 수정 완료).
