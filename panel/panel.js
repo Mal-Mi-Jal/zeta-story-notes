@@ -1,123 +1,44 @@
-/* 이야기 노트 사이드 패널 스크립트 (1단계 리뷰 반영 · api.md 약속 적용)
+/* 이야기 노트 사이드 패널 스크립트 (2단계: chrome.storage.local + 메시지 실제 연결)
  * - 프레임워크·빌드·외부 네트워크 요청 없음
  * - 자동 전송 금지 (입력칸 채우기까지만)
- * - 실제 대화 로그 금지 (아래 MOCK_ROOM은 모두 가짜 문장)
+ * - 약속: docs/api.md 1~5장
  */
 
 import { buildRecap, DEFAULT_MAX_CHARS } from '../src/recap.js';
 import { getHints, FIXED_TIPS, countChars } from '../src/guide.js';
+import {
+  DEFAULT_SETTINGS,
+  VALID_TAGS,
+  roomKey,
+  getRoomData,
+  addNote,
+  updateNote,
+  deleteNote,
+  reorderNotes as persistReorderNotes,
+  setNotesSelected,
+  getSettings,
+  saveSettings as persistSettings,
+  onStorageChanged,
+} from '../src/storage.js';
 
 // ============================================================================
-// 상수 정의 (docs/api.md 기준)
+// 상수 및 상태
 // ============================================================================
 
-const TAGS = ['인물', '관계', '사건', '약속', '설정', '기타'];
+const TAGS = VALID_TAGS;
 const TAB_TAGS = ['전체', ...TAGS];
-
-const DEFAULT_SETTINGS = {
-  recapMaxChars: DEFAULT_MAX_CHARS,
-  hideGuide: false,
-  hideOnboarding: false,
-};
-
-// 1단계용 로컬 UI 설정 키 (2단계에서 chrome.storage.local의 settings로 전환)
-const LOCAL_SETTINGS_KEY = 'sn_stage1_settings_v1';
-
-// 1단계 테스트용 가짜 데이터 (실제 대화 로그 아님 — 모두 가짜 문장, docs/api.md 2장 형식)
-const MOCK_ROOM = {
-  roomId: 'mock-room-001',
-  roomTitle: '하린과 대학 축제',
-  notes: [
-    {
-      id: 'n_1733200000001',
-      text: '유저는 25세 여성 대학생이며, 하린과는 서로 존댓말을 사용한다.',
-      tag: '설정',
-      speaker: null,
-      source: 'manual',
-      messageId: null,
-      selected: true,
-      createdAt: '2026-12-03T10:00:00+09:00',
-    },
-    {
-      id: 'n_1733200000002',
-      text: '하린은 사진 동아리 부원이고 단 음식을 싫어해 아메리카노만 마신다.',
-      tag: '인물',
-      speaker: '하린',
-      source: 'pin',
-      messageId: 'message-MESSAGE-mock-001',
-      selected: true,
-      createdAt: '2026-12-03T10:05:00+09:00',
-    },
-    {
-      id: 'n_1733200000003',
-      text: '유저와 하린은 같은 학과 동기로 이번 학기 조별 과제를 함께 맡았다.',
-      tag: '관계',
-      speaker: '하린',
-      source: 'pin',
-      messageId: 'message-MESSAGE-mock-002',
-      selected: true,
-      createdAt: '2026-12-03T10:12:00+09:00',
-    },
-    {
-      id: 'n_1733200000004',
-      text: '내일 저녁 6시에 도서관 앞 분수대에서 만나 축제 부스 준비를 하기로 약속했다.',
-      tag: '약속',
-      speaker: '하린',
-      source: 'pin',
-      messageId: 'message-MESSAGE-mock-003',
-      selected: true,
-      createdAt: '2026-12-03T10:20:00+09:00',
-    },
-    {
-      id: 'n_1733200000005',
-      text: '어제 소나기가 내려 편의점에서 투명 우산을 나눠 쓰고 역까지 함께 걸었다.',
-      tag: '사건',
-      speaker: '유저',
-      source: 'pin',
-      messageId: 'message-MESSAGE-mock-004',
-      selected: false,
-      createdAt: '2026-12-03T10:28:00+09:00',
-    },
-  ],
-};
-
-// ============================================================================
-// 상태 관리
-// ============================================================================
 
 function clampMaxChars(value) {
   const num = Number(value);
-  if (!Number.isFinite(num)) return DEFAULT_SETTINGS.recapMaxChars;
+  if (!Number.isFinite(num)) return DEFAULT_MAX_CHARS;
   return Math.min(1000, Math.max(100, Math.round(num)));
 }
 
-function loadSettings() {
-  try {
-    const saved = localStorage.getItem(LOCAL_SETTINGS_KEY);
-    if (!saved) return { ...DEFAULT_SETTINGS };
-    const parsed = JSON.parse(saved);
-    return {
-      recapMaxChars: clampMaxChars(parsed.recapMaxChars),
-      hideGuide: Boolean(parsed.hideGuide),
-      hideOnboarding: Boolean(parsed.hideOnboarding),
-    };
-  } catch {
-    return { ...DEFAULT_SETTINGS };
-  }
-}
-
-function saveSettings(settings) {
-  try {
-    localStorage.setItem(LOCAL_SETTINGS_KEY, JSON.stringify(settings));
-  } catch {
-    // 스토리지 접근 불가 환경에서는 메모리 상태만 유지
-  }
-}
-
 const state = {
-  roomId: MOCK_ROOM.roomId,
-  roomTitle: MOCK_ROOM.roomTitle,
-  notes: MOCK_ROOM.notes.map((n) => ({ ...n })),
+  activeTabId: null,
+  roomId: null,
+  roomTitle: null,
+  notes: [],
   activeTag: '전체',
   newNoteTag: '사건', // plan.md 4장 1번 기본값: 사건
   addFormOpen: false,
@@ -127,11 +48,9 @@ const state = {
   onboardingVisible: true,
   guideCollapsed: false,
   recapInitialText: '',
-  settings: loadSettings(),
+  settings: { ...DEFAULT_SETTINGS },
   toastTimer: null,
 };
-
-state.onboardingVisible = !state.settings.hideOnboarding;
 
 // ============================================================================
 // DOM 참조
@@ -328,7 +247,7 @@ const ICONS = {
 };
 
 // ============================================================================
-// 유틸리티
+// 유틸리티 & 확장 통신
 // ============================================================================
 
 function showToast(message) {
@@ -358,6 +277,58 @@ function countByTag(tag) {
   return state.notes.filter((note) => note.tag === tag).length;
 }
 
+async function queryActiveTabId() {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    return tab?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function loadRoomFromBackground(tabId) {
+  if (!Number.isInteger(tabId)) {
+    await applyActiveRoom({ tabId: null, roomId: null, roomTitle: null });
+    return;
+  }
+  try {
+    const info = await chrome.runtime.sendMessage({ type: 'GET_ROOM', tabId });
+    await applyActiveRoom({
+      tabId,
+      roomId: info?.roomId ?? null,
+      roomTitle: info?.roomTitle ?? null,
+    });
+  } catch {
+    await applyActiveRoom({ tabId, roomId: null, roomTitle: null });
+  }
+}
+
+async function applyActiveRoom({ tabId, roomId, roomTitle }) {
+  const prevRoomId = state.roomId;
+  state.activeTabId = tabId ?? state.activeTabId;
+  state.roomId = roomId ?? null;
+
+  if (prevRoomId !== state.roomId) {
+    state.activeTag = '전체';
+    state.editingNoteId = null;
+    state.confirmDeleteId = null;
+    state.addFormOpen = false;
+    closeRecapSheetImmediate();
+  }
+
+  if (!state.roomId) {
+    state.roomTitle = null;
+    state.notes = [];
+    renderAll();
+    return;
+  }
+
+  const stored = await getRoomData(state.roomId);
+  state.notes = stored.notes;
+  state.roomTitle = roomTitle || stored.roomTitle || 'zeta 대화방';
+  renderAll();
+}
+
 // ============================================================================
 // 렌더링
 // ============================================================================
@@ -381,9 +352,14 @@ function renderAll() {
 }
 
 function renderHeader() {
-  els.roomTitle.textContent = state.roomTitle || '대화방을 열어 주세요';
+  const hasRoom = Boolean(state.roomId);
+  els.roomTitle.textContent = hasRoom
+    ? state.roomTitle || 'zeta 대화방'
+    : '대화방을 열어 주세요';
   els.noteCountBadge.textContent = `노트 ${state.notes.length}개`;
+  els.btnToggleAdd.disabled = !hasRoom;
   els.btnToggleAdd.setAttribute('aria-expanded', String(state.addFormOpen));
+  els.btnInlineAdd.disabled = !hasRoom;
 }
 
 function renderTagTabs() {
@@ -435,8 +411,8 @@ function renderTagPicker(container, selectedTag, onSelect) {
 }
 
 function renderAddForm() {
-  els.addNotePanel.hidden = !state.addFormOpen;
-  if (!state.addFormOpen) return;
+  els.addNotePanel.hidden = !state.addFormOpen || !state.roomId;
+  if (els.addNotePanel.hidden) return;
 
   renderTagPicker(els.newNoteTags, state.newNoteTag, (tag) => {
     state.newNoteTag = tag;
@@ -445,11 +421,21 @@ function renderAddForm() {
 }
 
 function renderNoteList() {
+  const hasRoom = Boolean(state.roomId);
   const visible = getVisibleNotes();
   const selectedTotal = getSelectedNotes().length;
   els.selectionSummary.textContent = `${selectedTotal}개 선택됨`;
 
   els.noteList.textContent = '';
+
+  if (!hasRoom) {
+    els.emptyState.hidden = false;
+    els.emptyStateMessage.textContent = 'zeta 대화방을 열어 주세요.';
+    els.btnEmptyAdd.hidden = true;
+    return;
+  }
+
+  els.btnEmptyAdd.hidden = false;
 
   if (visible.length === 0) {
     els.emptyState.hidden = false;
@@ -514,16 +500,15 @@ function createNoteCardElement(note) {
     li.classList.remove('is-drag-over-top', 'is-drag-over-bottom');
   });
 
-  li.addEventListener('drop', (e) => {
+  li.addEventListener('drop', async (e) => {
     e.preventDefault();
     const sourceId = state.draggingNoteId;
-    if (!sourceId || sourceId === note.id) return;
+    if (!sourceId || sourceId === note.id || !state.roomId) return;
 
     const rect = li.getBoundingClientRect();
     const insertBefore = e.clientY < rect.top + rect.height / 2;
-    reorderNotes(sourceId, note.id, insertBefore);
     clearDragOverClasses();
-    renderNoteList();
+    await persistReorderNotes(state.roomId, sourceId, note.id, insertBefore);
     showToast('노트 순서를 바꿨어요');
   });
 
@@ -554,10 +539,12 @@ function createNoteCardElement(note) {
   checkbox.checked = Boolean(note.selected);
   checkbox.title = '기억 상기에 포함';
   checkbox.setAttribute('aria-label', '기억 상기에 포함');
-  checkbox.addEventListener('change', () => {
+  checkbox.addEventListener('change', async () => {
+    if (!state.roomId) return;
     note.selected = checkbox.checked;
     renderNoteList();
     renderFooter();
+    await updateNote(state.roomId, note.id, { selected: checkbox.checked });
   });
   checkLabel.appendChild(checkbox);
   topRow.appendChild(checkLabel);
@@ -655,10 +642,10 @@ function createNoteCardElement(note) {
     okBtn.type = 'button';
     okBtn.className = 'sn-btn sn-btn-danger-sm';
     okBtn.textContent = '삭제';
-    okBtn.addEventListener('click', () => {
-      state.notes = state.notes.filter((n) => n.id !== note.id);
+    okBtn.addEventListener('click', async () => {
+      if (!state.roomId) return;
       state.confirmDeleteId = null;
-      renderAll();
+      await deleteNote(state.roomId, note.id);
       showToast('노트를 삭제했어요');
     });
 
@@ -728,20 +715,22 @@ function createInlineEditForm(note) {
   actions.appendChild(saveBtn);
   form.appendChild(actions);
 
-  form.addEventListener('submit', (e) => {
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (!state.roomId) return;
     const trimmed = textarea.value.trim();
     if (!trimmed) {
       showToast('내용을 입력해 주세요');
       textarea.focus();
       return;
     }
-    note.text = trimmed;
-    note.tag = draftTag;
     const spk = speakerInput.value.trim();
-    note.speaker = spk || null;
     state.editingNoteId = null;
-    renderAll();
+    await updateNote(state.roomId, note.id, {
+      text: trimmed,
+      tag: draftTag,
+      speaker: spk || null,
+    });
     showToast('노트를 수정했어요');
   });
 
@@ -768,42 +757,32 @@ function clearDragOverClasses() {
   }
 }
 
-function reorderNotes(sourceId, targetId, insertBefore) {
-  const fromIdx = state.notes.findIndex((n) => n.id === sourceId);
-  if (fromIdx === -1) return;
-
-  const [moved] = state.notes.splice(fromIdx, 1);
-  let toIdx = state.notes.findIndex((n) => n.id === targetId);
-  if (toIdx === -1) {
-    state.notes.push(moved);
-    return;
-  }
-  if (!insertBefore) toIdx += 1;
-  state.notes.splice(toIdx, 0, moved);
-}
-
-function moveNoteByStep(noteId, delta) {
+async function moveNoteByStep(noteId, delta) {
+  if (!state.roomId) return;
   const visible = getVisibleNotes();
   const visIdx = visible.findIndex((n) => n.id === noteId);
   const nextVisIdx = visIdx + delta;
   if (visIdx === -1 || nextVisIdx < 0 || nextVisIdx >= visible.length) return;
 
   const targetId = visible[nextVisIdx].id;
-  reorderNotes(noteId, targetId, delta < 0);
-  renderNoteList();
+  await persistReorderNotes(state.roomId, noteId, targetId, delta < 0);
 
-  const movedHandle = els.noteList.querySelector(
-    `[data-note-id="${noteId}"] .sn-drag-handle`
-  );
-  if (movedHandle) movedHandle.focus();
+  queueMicrotask(() => {
+    const movedHandle = els.noteList.querySelector(
+      `[data-note-id="${noteId}"] .sn-drag-handle`
+    );
+    if (movedHandle) movedHandle.focus();
+  });
 }
 
 function renderFooter() {
   const selectedCount = getSelectedNotes().length;
+  const disabled = !state.roomId || selectedCount === 0;
   els.btnOpenRecap.textContent = `기억 상기 (${selectedCount}개 선택)`;
-  els.btnOpenRecap.disabled = selectedCount === 0;
-  els.btnOpenRecap.title =
-    selectedCount === 0
+  els.btnOpenRecap.disabled = disabled;
+  els.btnOpenRecap.title = !state.roomId
+    ? 'zeta 대화방에서 사용할 수 있어요'
+    : selectedCount === 0
       ? '다시 넣을 노트를 1개 이상 선택해 주세요'
       : '선택한 노트로 기억 상기 문장 미리보기';
 }
@@ -957,18 +936,39 @@ async function copyRecapToClipboard() {
 }
 
 /**
- * [2단계 연결 전 임시 동작]
- * 2단계에서 chrome.tabs.sendMessage(tabId, { type: 'FILL_INPUT', text })로 연결합니다.
- * 주의: 절대 자동 전송하지 않는다 (CLAUDE.md 2장 1번).
+ * zeta 입력칸에 미리보기 문장 채우기 (docs/api.md 4장 FILL_INPUT)
+ * 절대 원칙: 입력칸 채우기까지만 하며, 자동으로 전송하지 않는다.
  */
-function insertRecapToZetaInput() {
+async function insertRecapToZetaInput() {
   const text = els.recapTextarea.value.trim();
   if (!text) {
     showToast('입력칸에 넣을 문장이 비어 있어요');
     return;
   }
 
-  showToast('아직 연결 전이에요 (2단계에서 zeta 입력칸에 연결)');
+  const tabId = state.activeTabId ?? (await queryActiveTabId());
+  if (!Number.isInteger(tabId)) {
+    showToast('현재 대화방 탭을 찾지 못했어요');
+    return;
+  }
+
+  try {
+    const res = await chrome.tabs.sendMessage(tabId, {
+      type: 'FILL_INPUT',
+      text,
+    });
+    if (res?.ok) {
+      state.recapInitialText = els.recapTextarea.value;
+      closeRecapSheetImmediate();
+      showToast('입력칸에 채웠어요. 확인 후 직접 보내세요.');
+    } else if (res?.reason === 'NO_INPUT') {
+      showToast('입력칸을 찾지 못했어요. 대화방에서 프로필을 선택했는지 확인해 주세요.');
+    } else {
+      showToast('입력칸에 채우지 못했어요. [복사]로 직접 붙여 넣어 보세요.');
+    }
+  } catch {
+    showToast('대화방 화면과 연결되지 않았어요. 탭을 새로고침해 보세요.');
+  }
 }
 
 // ============================================================================
@@ -990,10 +990,9 @@ function closeSettingsSheet() {
 // 이벤트 연결
 // ============================================================================
 
-let noteIdSeq = 1;
-
 function bindEvents() {
   const openAddForm = () => {
+    if (!state.roomId) return;
     state.addFormOpen = true;
     state.newNoteTag = state.activeTag === '전체' ? '사건' : state.activeTag;
     renderHeader();
@@ -1017,8 +1016,10 @@ function bindEvents() {
   els.btnCancelAdd.addEventListener('click', closeAddForm);
   els.btnCancelAddX.addEventListener('click', closeAddForm);
 
-  els.addNoteForm.addEventListener('submit', (e) => {
+  els.addNoteForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (!state.roomId) return;
+
     const text = els.newNoteText.value.trim();
     if (!text) {
       showToast('메모 내용을 입력해 주세요');
@@ -1027,25 +1028,27 @@ function bindEvents() {
     }
 
     const speaker = els.newNoteSpeaker.value.trim() || null;
-    const newNote = {
-      id: `n_${Date.now()}_${noteIdSeq++}`,
-      text,
-      tag: state.newNoteTag,
-      speaker,
-      source: 'manual',
-      messageId: null,
-      selected: false, // 직접 추가한 메모는 자동 선택하지 않음
-      createdAt: new Date().toISOString(),
-    };
+    const tag = state.newNoteTag;
+    const res = await addNote(
+      state.roomId,
+      {
+        text,
+        tag,
+        speaker,
+        source: 'manual',
+        messageId: null,
+        selected: false, // 직접 추가한 메모는 자동 선택하지 않음
+      },
+      { roomTitle: state.roomTitle }
+    );
 
-    state.notes.unshift(newNote);
-    if (state.activeTag !== '전체' && state.activeTag !== newNote.tag) {
-      state.activeTag = newNote.tag;
+    if (res.added) {
+      if (state.activeTag !== '전체' && state.activeTag !== tag) {
+        state.activeTag = tag;
+      }
+      closeAddForm();
+      showToast('노트에 추가했어요');
     }
-
-    closeAddForm();
-    renderAll();
-    showToast('노트에 추가했어요');
   });
 
   // 처음 사용 3단계 안내
@@ -1059,27 +1062,24 @@ function bindEvents() {
     renderOnboarding();
   });
 
-  els.btnDismissOnboarding.addEventListener('click', () => {
+  els.btnDismissOnboarding.addEventListener('click', async () => {
     state.onboardingVisible = false;
-    state.settings.hideOnboarding = true;
-    saveSettings(state.settings);
+    state.settings = await persistSettings({ hideOnboarding: true });
     renderOnboarding();
     showToast('상단 ? 버튼으로 언제든 다시 볼 수 있어요');
   });
 
   // 전체 선택 / 선택 해제 (현재 보이는 태그 기준)
-  els.btnSelectAll.addEventListener('click', () => {
-    const visible = getVisibleNotes();
-    for (const note of visible) note.selected = true;
-    renderNoteList();
-    renderFooter();
+  els.btnSelectAll.addEventListener('click', async () => {
+    if (!state.roomId) return;
+    const ids = getVisibleNotes().map((n) => n.id);
+    await setNotesSelected(state.roomId, ids, true);
   });
 
-  els.btnClearSelection.addEventListener('click', () => {
-    const visible = getVisibleNotes();
-    for (const note of visible) note.selected = false;
-    renderNoteList();
-    renderFooter();
+  els.btnClearSelection.addEventListener('click', async () => {
+    if (!state.roomId) return;
+    const ids = getVisibleNotes().map((n) => n.id);
+    await setNotesSelected(state.roomId, ids, false);
   });
 
   // 기억 상기 시트
@@ -1117,17 +1117,15 @@ function bindEvents() {
     renderGuideVisibility();
   });
 
-  els.btnHideGuide.addEventListener('click', () => {
-    state.settings.hideGuide = true;
-    saveSettings(state.settings);
+  els.btnHideGuide.addEventListener('click', async () => {
+    state.settings = await persistSettings({ hideGuide: true });
     renderGuideVisibility();
     showToast('가이드 카드를 숨겼어요');
   });
 
-  els.btnRestoreGuide.addEventListener('click', () => {
-    state.settings.hideGuide = false;
+  els.btnRestoreGuide.addEventListener('click', async () => {
     state.guideCollapsed = false;
-    saveSettings(state.settings);
+    state.settings = await persistSettings({ hideGuide: false });
     renderGuideVisibility();
   });
 
@@ -1141,12 +1139,17 @@ function bindEvents() {
     if (e.target === els.settingsBackdrop) closeSettingsSheet();
   });
 
-  els.btnSaveSettings.addEventListener('click', () => {
-    state.settings.recapMaxChars = clampMaxChars(els.settingMaxChars.value);
-    state.settings.hideGuide = !els.settingShowGuide.checked;
-    state.onboardingVisible = els.settingShowOnboarding.checked;
-    state.settings.hideOnboarding = !state.onboardingVisible;
-    saveSettings(state.settings);
+  els.btnSaveSettings.addEventListener('click', async () => {
+    const nextMaxChars = clampMaxChars(els.settingMaxChars.value);
+    const hideGuide = !els.settingShowGuide.checked;
+    const hideOnboarding = !els.settingShowOnboarding.checked;
+
+    state.settings = await persistSettings({
+      recapMaxChars: nextMaxChars,
+      hideGuide,
+      hideOnboarding,
+    });
+    state.onboardingVisible = !state.settings.hideOnboarding;
     renderOnboarding();
     if (!els.recapBackdrop.hidden) {
       renderGuideVisibility();
@@ -1170,13 +1173,76 @@ function bindEvents() {
 }
 
 // ============================================================================
+// 백그라운드·스토리지 실시간 구독
+// ============================================================================
+
+function subscribeExtensionEvents() {
+  if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
+    chrome.runtime.onMessage.addListener((msg) => {
+      if (msg?.type !== 'ROOM_CHANGED') return false;
+      queryActiveTabId()
+        .then((activeTabId) => {
+          if (Number.isInteger(activeTabId) && msg.tabId !== activeTabId) return;
+          return applyActiveRoom({
+            tabId: msg.tabId,
+            roomId: msg.roomId ?? null,
+            roomTitle: msg.roomTitle ?? null,
+          });
+        })
+        .catch(() => {});
+      return false;
+    });
+  }
+
+  // content.js에서 핀을 저장하거나 다른 패널 조작이 일어나면 자동 갱신 (docs/api.md 1장)
+  onStorageChanged((changes) => {
+    if (changes.settings?.newValue) {
+      const next = changes.settings.newValue;
+      state.settings = {
+        recapMaxChars: clampMaxChars(next.recapMaxChars),
+        hideGuide: Boolean(next.hideGuide),
+        hideOnboarding: Boolean(next.hideOnboarding),
+      };
+      state.onboardingVisible = !state.settings.hideOnboarding;
+      renderOnboarding();
+      if (!els.recapBackdrop.hidden) {
+        renderGuideVisibility();
+        updateRecapMetaAndHints();
+      }
+    }
+
+    if (state.roomId && changes[roomKey(state.roomId)]) {
+      const nextData = changes[roomKey(state.roomId)].newValue;
+      state.notes = Array.isArray(nextData?.notes) ? nextData.notes : [];
+      if (nextData?.roomTitle) {
+        state.roomTitle = nextData.roomTitle;
+      }
+      renderAll();
+    }
+  });
+}
+
+// ============================================================================
 // 초기화
 // ============================================================================
 
-function init() {
+async function init() {
   renderFixedTips();
   bindEvents();
+  subscribeExtensionEvents();
+
+  try {
+    state.settings = await getSettings();
+    state.onboardingVisible = !state.settings.hideOnboarding;
+  } catch {
+    state.settings = { ...DEFAULT_SETTINGS };
+    state.onboardingVisible = true;
+  }
+
   renderAll();
+
+  const tabId = await queryActiveTabId();
+  await loadRoomFromBackground(tabId);
 }
 
 init();

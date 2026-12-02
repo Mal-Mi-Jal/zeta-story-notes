@@ -183,9 +183,16 @@ textarea:focus-visible {
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.sn-icon-btn:hover {
+.sn-icon-btn:hover:not(:disabled) {
   background: var(--sn-surface-2);
   color: var(--sn-text);
+}
+
+.sn-icon-btn:disabled,
+.sn-text-btn:disabled {
+  color: var(--sn-text-mute);
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .sn-icon-btn[aria-expanded="true"] {
