@@ -13,6 +13,7 @@ import {
   getMessageId,
   getSpeakerName,
   getSpeakerAvatar,
+  isUserMessage,
   extractMessageText,
   getRoomTitle,
   fillComposerInput,
@@ -92,6 +93,10 @@ function injectStyles() {
     .sn-pin-btn.is-pinned {
       background: #6728ff;
       border-color: rgba(255, 255, 255, 0.25);
+    }
+    .sn-pin-btn.is-user-msg {
+      right: auto;
+      left: 8px;
     }
     .sn-pin-btn:focus-visible {
       outline: 2px solid #6728ff;
@@ -851,6 +856,7 @@ function updateButtonState(btn, messageEl) {
   const msgId = getMessageId(messageEl);
   const pinned = Boolean(msgId && pinnedMessageIds.has(msgId));
   btn.classList.toggle('is-pinned', pinned);
+  btn.classList.toggle('is-user-msg', isUserMessage(messageEl));
   const label = pinned
     ? '이야기 노트에 저장됨 (드래그 선택으로 일부 다시 저장 가능)'
     : '이 말풍선을 이야기 노트에 저장';

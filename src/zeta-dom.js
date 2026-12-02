@@ -150,6 +150,54 @@ export function getSpeakerAvatar(messageEl) {
   return raw;
 }
 
+/**
+ * 내(유저) 말풍선인지 판별 (2026-12-02 확인, docs/dom-notes.md)
+ * - 유저 말풍선은 오른쪽 정렬 + 아바타가 오른쪽에 위치한다.
+ * - 1) 아바타와 본문(.chat)이 모두 있으면 아바타 가로 중심이 본문보다 오른쪽인지 확인
+ * - 2) 본문(.chat) 가로 중심이 대화 목록(chatLog) 가로 중심보다 오른쪽이면 유저로 판단
+ */
+export function isUserMessage(messageEl, root = document) {
+  if (!messageEl?.querySelector) return false;
+
+  const body = messageEl.querySelector(SELECTORS.messageBody);
+  const avatar = messageEl.querySelector(SELECTORS.avatar);
+
+  if (
+    avatar &&
+    body &&
+    typeof avatar.getBoundingClientRect === 'function' &&
+    typeof body.getBoundingClientRect === 'function'
+  ) {
+    const avatarRect = avatar.getBoundingClientRect();
+    const bodyRect = body.getBoundingClientRect();
+    if (avatarRect.width > 0 && bodyRect.width > 0) {
+      const avatarCenterX = avatarRect.left + avatarRect.width / 2;
+      const bodyCenterX = bodyRect.left + bodyRect.width / 2;
+      if (Math.abs(avatarCenterX - bodyCenterX) > 1) {
+        return avatarCenterX > bodyCenterX;
+      }
+    }
+  }
+
+  const chatLog = getChatLog(root);
+  if (
+    body &&
+    chatLog &&
+    typeof body.getBoundingClientRect === 'function' &&
+    typeof chatLog.getBoundingClientRect === 'function'
+  ) {
+    const bodyRect = body.getBoundingClientRect();
+    const logRect = chatLog.getBoundingClientRect();
+    if (bodyRect.width > 0 && logRect.width > 0) {
+      const bodyCenterX = bodyRect.left + bodyRect.width / 2;
+      const logCenterX = logRect.left + logRect.width / 2;
+      return bodyCenterX > logCenterX + 1;
+    }
+  }
+
+  return false;
+}
+
 /** 헤더의 플롯(방) 제목 추출 */
 export function getRoomTitle(root = document) {
   if (!root?.querySelector) return null;

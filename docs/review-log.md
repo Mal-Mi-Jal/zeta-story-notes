@@ -87,3 +87,7 @@
 ### 2026-12-02 · `docs/api.md` 필드 추가 요청 (`speakerAvatar`)
 
 - **노트 `speakerAvatar` 필드 추가 요청 (`docs/api.md` 2장)**: 핀 저장 시 말풍선 아바타 `img.rounded-full`의 `src`(`http(s)` 주소)를 `speakerAvatar: string | null`로 저장합니다(`manual`·내레이터·아바타 없음은 `null`). `CLAUDE.md` 원칙 2 예외에 따라 패널에서 `<img>` 표시 용도로만 사용하며, 로드 실패·없음이면 화자 이름 첫 글자 원형으로 대체합니다.
+
+### 2026-12-02 · `docs/dom-notes.md` 보완 요청 (`isUserMessage` 판별 기준)
+
+- `src/zeta-dom.js`에 `isUserMessage(messageEl)` 추가: Tailwind 클래스에 의존하지 않고 (1) 아바타(`img.rounded-full`)가 본문(`.chat`)보다 오른쪽에 있는지, (2) 본문(`.chat`) 가로 중심이 대화 목록(`[role="log"][aria-label="Chat messages"]`) 가로 중심보다 오른쪽인지로 유저 말풍선을 판별합니다. 유저 말풍선이면 📌 버튼을 왼쪽 위(`left: 8px`)에 배치합니다. `docs/dom-notes.md`의 유저 말풍선 절에 이 판별 기준 보완을 요청합니다.
