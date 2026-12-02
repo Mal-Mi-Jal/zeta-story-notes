@@ -8,6 +8,7 @@ import {
   extractRoomIdFromUrl,
   getChatLog,
   getMessageElements,
+  getMessageBlocks,
   isPinnableMessage,
   getMessageId,
   getSpeakerName,
@@ -374,4 +375,96 @@ test('fillComposerInput: 입력칸이 없으면 { ok: false, reason: "NO_INPUT" 
     ok: false,
     reason: 'NO_INPUT',
   });
+});
+
+test('getMessageBlocks: 단일 말풍선은 메시지 요소 자체 1개를 반환한다', () => {
+  const doc = parseFixtureHtml(fixtureHtml);
+  const [narrator, character] = getMessageElements(doc);
+  assert.deepEqual(getMessageBlocks(narrator), [narrator]);
+  assert.deepEqual(getMessageBlocks(character), [character]);
+});
+
+test('getMessageBlocks: 한 메시지 안 지문 + 화자 2명을 3개 블록으로 나누고 각 화자·아바타·본문을 판별한다', () => {
+  // 가짜 문장과 가짜(.invalid) 이미지 주소만 사용한 다중 화자 응답 fixture
+  const multiBlockHtml = `
+    <div role="log" aria-label="Chat messages">
+      <div data-key="message-300" data-index="0">
+        <div id="message-MESSAGE-300">
+          <div class="narrator-row">
+            <div class="chat">
+              <p><em>두 사람이 복도 끝에서 마주쳤다.</em></p>
+            </div>
+          </div>
+          <div class="speaker-row">
+            <img class="rounded-full" alt="화자1" src="https://example.invalid/avatar-aria.png" />
+            <div class="speaker-col">
+              <span class="caption1">아리아</span>
+              <div class="chat">
+                <p>레이나, 오늘 마법학 과제 챙겼어?</p>
+              </div>
+            </div>
+          </div>
+          <div class="speaker-row">
+            <img class="rounded-full" alt="화자2" src="https://example.invalid/avatar-reina.png" />
+            <div class="speaker-col">
+              <span class="caption1">레이나</span>
+              <div class="chat">
+                <p><em>가방을 톡톡 두드리며 웃었다.</em></p>
+                <p>당연하지, 아침에 다 끝냈어.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const doc = parseFixtureHtml(multiBlockHtml);
+  const messages = getMessageElements(doc);
+  assert.equal(messages.length, 1);
+  assert.equal(getMessageId(messages[0]), 'message-MESSAGE-300');
+
+  const blocks = getMessageBlocks(messages[0]);
+  assert.equal(blocks.length, 3);
+
+  // 블록 0: 지문 (화자·아바타 없음)
+  assert.equal(getSpeakerName(blocks[0]), null);
+  assert.equal(getSpeakerAvatar(blocks[0]), null);
+  assert.equal(extractMessageText(blocks[0]), '*두 사람이 복도 끝에서 마주쳤다.*');
+
+  // 블록 1: 화자 1 (아리아)
+  assert.equal(getSpeakerName(blocks[1]), '아리아');
+  assert.equal(getSpeakerAvatar(blocks[1]), 'https://example.invalid/avatar-aria.png');
+  assert.equal(extractMessageText(blocks[1]), '레이나, 오늘 마법학 과제 챙겼어?');
+
+  // 블록 2: 화자 2 (레이나)
+  assert.equal(getSpeakerName(blocks[2]), '레이나');
+  assert.equal(getSpeakerAvatar(blocks[2]), 'https://example.invalid/avatar-reina.png');
+  assert.equal(
+    extractMessageText(blocks[2]),
+    '*가방을 톡톡 두드리며 웃었다.*\n당연하지, 아침에 다 끝냈어.'
+  );
+});
+
+test('getMessageBlocks: 래퍼 없이 .chat이 바로 놓인 지문 블록도 본문을 추출한다', () => {
+  const html = `
+    <div data-key="message-301">
+      <div id="message-MESSAGE-301">
+        <div class="chat"><p><em>종이 울렸다.</em></p></div>
+        <div class="speaker-row">
+          <img class="rounded-full" src="https://example.invalid/avatar-aria.png" />
+          <span class="caption1">아리아</span>
+          <div class="chat"><p>수업 시작한다!</p></div>
+        </div>
+      </div>
+    </div>
+  `;
+  const doc = parseFixtureHtml(html);
+  const [msg] = getMessageElements(doc);
+  const blocks = getMessageBlocks(msg);
+  assert.equal(blocks.length, 2);
+  assert.equal(getSpeakerName(blocks[0]), null);
+  assert.equal(extractMessageText(blocks[0]), '*종이 울렸다.*');
+  assert.equal(getSpeakerName(blocks[1]), '아리아');
+  assert.equal(extractMessageText(blocks[1]), '수업 시작한다!');
 });

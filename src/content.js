@@ -10,6 +10,7 @@ import {
   getComposerInput,
   getComposerDock,
   getMessageElements,
+  getMessageBlocks,
   getMessageId,
   getSpeakerName,
   getSpeakerAvatar,
@@ -36,7 +37,7 @@ let currentRoomId = null;
 let lastSentTitle = null;
 let staleTitleFromPrevRoom = null;
 let staleTitleTimer = null;
-let pinnedMessageIds = new Set();
+let pinnedBlockKeys = new Set();
 let activePopover = null;
 let highlightedMessageEl = null;
 let cleanupSheetObservers = null;
@@ -380,19 +381,25 @@ async function applyRoomId(nextRoomId) {
   reportRoomTitleIfNeeded();
 }
 
+function pinBlockKey(messageId, blockIndex) {
+  return `${messageId}#${Number.isInteger(blockIndex) ? blockIndex : 0}`;
+}
+
 async function refreshPinnedSet() {
   if (!currentRoomId) {
-    pinnedMessageIds = new Set();
+    pinnedBlockKeys = new Set();
     updateAllPinButtons();
     return;
   }
   try {
     const data = await getRoomData(currentRoomId);
-    pinnedMessageIds = new Set(
-      data.notes.map((n) => n.messageId).filter((id) => typeof id === 'string' && id)
+    pinnedBlockKeys = new Set(
+      data.notes
+        .filter((n) => typeof n.messageId === 'string' && n.messageId)
+        .map((n) => pinBlockKey(n.messageId, n.blockIndex))
     );
   } catch (err) {
-    pinnedMessageIds = new Set();
+    pinnedBlockKeys = new Set();
     if (!isContextInvalidatedError(err)) {
       console.error('[이야기 노트] 핀 상태 불러오기 실패', err);
     }
@@ -543,19 +550,19 @@ function closePopover() {
   }
 }
 
-function openTagPopover(_anchorBtn, messageEl, selectedText) {
+function openTagPopover(_anchorBtn, blockEl, selectedText, { messageId = null, blockIndex = 0 } = {}) {
   closePopover();
 
-  const fullQuote = extractMessageText(messageEl);
-  const speaker = getSpeakerName(messageEl);
-  const speakerAvatar = getSpeakerAvatar(messageEl);
+  const fullQuote = extractMessageText(blockEl);
+  const speaker = getSpeakerName(blockEl);
+  const speakerAvatar = getSpeakerAvatar(blockEl);
   const initialFact = selectedText ? selectedText.trim() : formatSpeakerPrefix(speaker);
   if (!fullQuote && !initialFact) {
     showToast('저장할 텍스트가 없어요');
     return;
   }
 
-  const messageId = getMessageId(messageEl);
+  const resolvedMessageId = messageId || getMessageId(blockEl);
   let selectedTag = DEFAULT_TAG;
   let dragOffsetY = 0;
 
@@ -684,7 +691,8 @@ function openTagPopover(_anchorBtn, messageEl, selectedText) {
         tag: selectedTag,
         speaker,
         speakerAvatar,
-        messageId,
+        messageId: resolvedMessageId,
+        blockIndex,
       });
       if (saved) {
         closePopover();
@@ -788,12 +796,12 @@ function openTagPopover(_anchorBtn, messageEl, selectedText) {
 
   applySheetPosition();
 
-  // 고른 말풍선을 accent 2px 외곽선으로 강조하고 시트 위 보이는 영역으로 스크롤
-  highlightedMessageEl = messageEl;
+  // 고른 블록을 accent 2px 외곽선으로 강조하고 시트 위 보이는 영역으로 스크롤
+  highlightedMessageEl = blockEl;
   highlightedMessageEl.classList.add('sn-pin-target');
   requestAnimationFrame(() => {
     applySheetPosition();
-    scrollMessageAboveSheet(messageEl, sheet);
+    scrollMessageAboveSheet(blockEl, sheet);
   });
 
   // 커서를 입력값 맨 끝에 배치
@@ -802,7 +810,15 @@ function openTagPopover(_anchorBtn, messageEl, selectedText) {
   input.setSelectionRange(endPos, endPos);
 }
 
-async function handleSavePin({ text, quote, tag, speaker, speakerAvatar, messageId }) {
+async function handleSavePin({
+  text,
+  quote,
+  tag,
+  speaker,
+  speakerAvatar,
+  messageId,
+  blockIndex,
+}) {
   try {
     if (!currentRoomId) {
       await fetchCurrentRoom({ throwOnError: true });
@@ -825,13 +841,14 @@ async function handleSavePin({ text, quote, tag, speaker, speakerAvatar, message
         speakerAvatar,
         source: 'pin',
         messageId,
+        blockIndex,
         selected: false, // 모르는 새 선택이 5개를 넘지 않도록 사용자가 패널에서 선택
       },
       { roomTitle: safeRoomTitle }
     );
 
     if (res.added) {
-      if (messageId) pinnedMessageIds.add(messageId);
+      if (messageId) pinnedBlockKeys.add(pinBlockKey(messageId, blockIndex));
       updateAllPinButtons();
       showToast('노트에 저장됨');
       return true;
@@ -849,14 +866,15 @@ async function handleSavePin({ text, quote, tag, speaker, speakerAvatar, message
 }
 
 // ============================================================================
-// 📌 버튼 주입 및 갱신
+// 📌 버튼 주입 및 갱신 (블록 단위)
 // ============================================================================
 
-function updateButtonState(btn, messageEl) {
-  const msgId = getMessageId(messageEl);
-  const pinned = Boolean(msgId && pinnedMessageIds.has(msgId));
+function updateButtonState(btn, blockEl, messageId, blockIndex) {
+  btn.dataset.snMsgId = messageId || '';
+  btn.dataset.snBlockIndex = String(blockIndex);
+  const pinned = Boolean(messageId && pinnedBlockKeys.has(pinBlockKey(messageId, blockIndex)));
   btn.classList.toggle('is-pinned', pinned);
-  btn.classList.toggle('is-user-msg', isUserMessage(messageEl));
+  btn.classList.toggle('is-user-msg', isUserMessage(blockEl));
   const label = pinned
     ? '이야기 노트에 저장됨 (드래그 선택으로 일부 다시 저장 가능)'
     : '이 말풍선을 이야기 노트에 저장';
@@ -866,36 +884,40 @@ function updateButtonState(btn, messageEl) {
 
 function updateAllPinButtons() {
   for (const messageEl of getMessageElements()) {
-    const btn = messageEl.querySelector(`:scope > .sn-pin-btn[${PIN_ATTR}]`);
-    if (btn) updateButtonState(btn, messageEl);
+    const messageId = getMessageId(messageEl);
+    const blocks = getMessageBlocks(messageEl);
+    blocks.forEach((blockEl, blockIndex) => {
+      const btn = blockEl.querySelector(`:scope > .sn-pin-btn[${PIN_ATTR}]`);
+      if (btn) updateButtonState(btn, blockEl, messageId, blockIndex);
+    });
   }
 }
 
-function decorateMessage(messageEl) {
-  let btn = messageEl.querySelector(`:scope > .sn-pin-btn[${PIN_ATTR}]`);
+function decorateBlock(blockEl, messageId, blockIndex) {
+  let btn = blockEl.querySelector(`:scope > .sn-pin-btn[${PIN_ATTR}]`);
   if (btn) {
-    updateButtonState(btn, messageEl);
+    updateButtonState(btn, blockEl, messageId, blockIndex);
     return;
   }
 
   // 가상 스크롤 요소(position: absolute)를 깨지 않도록 static일 때만 relative 적용
-  const pos = window.getComputedStyle(messageEl).position;
+  const pos = window.getComputedStyle(blockEl).position;
   if (pos === 'static') {
-    messageEl.classList.add('sn-msg-host');
+    blockEl.classList.add('sn-msg-host');
   }
-  messageEl.setAttribute('data-sn-has-pin', 'true');
+  blockEl.setAttribute('data-sn-has-pin', 'true');
 
   btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'sn-pin-btn';
   btn.setAttribute(PIN_ATTR, 'true');
   btn.textContent = '📌';
-  updateButtonState(btn, messageEl);
+  updateButtonState(btn, blockEl, messageId, blockIndex);
 
-  // 버튼 클릭 시 말풍선 안 드래그 선택이 풀리지 않게 mousedown에서 선택 보존
+  // 버튼 클릭 시 블록 안 드래그 선택이 풀리지 않게 mousedown에서 선택 보존
   let capturedSelection = '';
   btn.addEventListener('mousedown', (e) => {
-    capturedSelection = getSelectedTextInside(messageEl);
+    capturedSelection = getSelectedTextInside(blockEl);
     if (capturedSelection) {
       e.preventDefault();
     }
@@ -903,12 +925,35 @@ function decorateMessage(messageEl) {
 
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
-    const selText = capturedSelection || getSelectedTextInside(messageEl);
+    const selText = capturedSelection || getSelectedTextInside(blockEl);
     capturedSelection = '';
-    openTagPopover(btn, messageEl, selText);
+    const latestMsgId = btn.dataset.snMsgId || null;
+    const latestBlockIndex = Number.parseInt(btn.dataset.snBlockIndex || '0', 10) || 0;
+    openTagPopover(btn, blockEl, selText, {
+      messageId: latestMsgId,
+      blockIndex: latestBlockIndex,
+    });
   });
 
-  messageEl.appendChild(btn);
+  blockEl.appendChild(btn);
+}
+
+function decorateMessage(messageEl) {
+  const messageId = getMessageId(messageEl);
+  const blocks = getMessageBlocks(messageEl);
+
+  // 응답 스트리밍 중 1개 블록 → 여러 블록으로 늘어났을 때 바깥 메시지에 남아 있던 핀 버튼 정리
+  if (blocks.length > 1 || (blocks.length === 1 && blocks[0] !== messageEl)) {
+    const strayBtn = messageEl.querySelector(`:scope > .sn-pin-btn[${PIN_ATTR}]`);
+    if (strayBtn) {
+      strayBtn.remove();
+      messageEl.removeAttribute('data-sn-has-pin');
+    }
+  }
+
+  blocks.forEach((blockEl, blockIndex) => {
+    decorateBlock(blockEl, messageId, blockIndex);
+  });
 }
 
 function scanMessagesAndTitle() {

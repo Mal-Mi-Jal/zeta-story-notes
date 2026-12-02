@@ -85,10 +85,31 @@ function serializeChatNode(node) {
   return inner;
 }
 
-/** 말풍선 본문 텍스트 추출 (지문 em은 *…* 보존) */
+/** 요소 자체가 .chat이거나 하위에 .chat이 있으면 반환 (단일·다중 블록 공통) */
+function findMessageBody(el) {
+  if (!el) return null;
+  if (typeof el.matches === 'function' && el.matches(SELECTORS.messageBody)) {
+    return el;
+  }
+  const cls = typeof el.getAttribute === 'function' ? el.getAttribute('class') || '' : '';
+  if (cls.split(/\s+/).includes('chat')) {
+    return el;
+  }
+  return el.querySelector?.(SELECTORS.messageBody) || null;
+}
+
+function isDescendantOf(node, ancestor) {
+  let cur = node?.parentElement ?? node?.parentNode;
+  while (cur) {
+    if (cur === ancestor) return true;
+    cur = cur.parentElement ?? cur.parentNode;
+  }
+  return false;
+}
+
+/** 말풍선(또는 개별 블록) 본문 텍스트 추출 (지문 em은 *…* 보존) */
 export function extractMessageText(messageEl) {
-  if (!messageEl?.querySelector) return '';
-  const body = messageEl.querySelector(SELECTORS.messageBody);
+  const body = findMessageBody(messageEl);
   if (!body) return '';
 
   const raw = serializeChatNode(body);
@@ -98,6 +119,42 @@ export function extractMessageText(messageEl) {
     .replace(/\n[ \t]+/g, '\n')
     .replace(/\n{2,}/g, '\n')
     .trim();
+}
+
+/**
+ * 한 메시지(턴) 안의 개별 말풍선·지문 블록 목록 반환 (2026-12-02 다중 화자 응답 대응)
+ * - 메시지 안 각 .chat마다 messageEl 안에서 "그 .chat 하나만 포함하는 가장 바깥 조상"을 블록으로 반환.
+ * - .chat이 1개뿐이면 messageEl 자체를 [messageEl]로 반환해 기존 단일 말풍선과 동일하게 동작.
+ */
+export function getMessageBlocks(messageEl) {
+  if (!messageEl?.querySelectorAll) return [];
+  const allChats = Array.from(messageEl.querySelectorAll(SELECTORS.messageBody));
+  const topChats = allChats.filter(
+    (chat) => !allChats.some((other) => other !== chat && isDescendantOf(chat, other))
+  );
+
+  if (topChats.length === 0) return [];
+  if (topChats.length === 1) {
+    return extractMessageText(messageEl) ? [messageEl] : [];
+  }
+
+  const blocks = [];
+  for (const chatEl of topChats) {
+    let block = chatEl;
+    let parent = block.parentElement ?? block.parentNode;
+    while (parent && parent !== messageEl) {
+      const chatCountInParent = topChats.filter(
+        (c) => c === parent || isDescendantOf(c, parent)
+      ).length;
+      if (chatCountInParent > 1) break;
+      block = parent;
+      parent = block.parentElement ?? block.parentNode;
+    }
+    if (!blocks.includes(block) && extractMessageText(block)) {
+      blocks.push(block);
+    }
+  }
+  return blocks;
 }
 
 /** 핀 대상으로 적합한 말풍선인지 판별 (인트로·이미지 전용·빈 메시지 제외) */
@@ -159,7 +216,7 @@ export function getSpeakerAvatar(messageEl) {
 export function isUserMessage(messageEl, root = document) {
   if (!messageEl?.querySelector) return false;
 
-  const body = messageEl.querySelector(SELECTORS.messageBody);
+  const body = findMessageBody(messageEl);
   const avatar = messageEl.querySelector(SELECTORS.avatar);
 
   if (
