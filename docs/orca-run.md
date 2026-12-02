@@ -16,25 +16,29 @@
 
 ## 1. 역할
 
-| | Claude Code (조정자 + 로직·DOM) | Gemini CLI (화면 + 교차 검토) |
+**분담 원칙 (2026-12-02, 사용자 요청):** Claude 사용량(토큰)을 아끼기 위해 **코드 양이 많은 일은 Gemini**, Claude는 **작고 정확해야 하는 핵심 로직 + 검토 + 합치기**만 한다.
+
+| | Claude Code (조정자 · 핵심 로직 · 검토) — 가벼움 | Gemini CLI (작성자 · 화면 · DOM 연결) — 무거움 |
 |---|---|---|
-| 1단계 | `manifest.json`, `src/storage.js`, `src/recap.js`, `src/guide.js` + 테스트, `docs/api.md`(패널↔스크립트 메시지 약속) | `panel/` 화면 뼈대 (가짜 노트 데이터로), 가이드 카드 화면 |
-| 2단계 | `src/zeta-dom.js`, `src/content.js`(📌 주입, 입력칸 채우기), `src/background.js`, fixture 테스트 | 패널을 실제 storage·메시지에 연결 (`docs/api.md`대로) |
-| 3단계 (교차 검토) | Gemini가 만든 `panel/`을 읽고 문제를 `docs/review-log.md`에 적음 | Claude가 만든 `src/`를 읽고 문제를 `docs/review-log.md`에 적음 |
-| 4단계 | 지적받은 것 고치기, 합치기, 수동 QA 체크리스트 실행 | 지적받은 것 고치기, README 사용법 초안 |
+| 1단계 | `manifest.json`, `docs/api.md`(메시지·데이터 약속), `src/recap.js`, `src/guide.js` + `node --test` 테스트 | `panel/` 전체(태그 탭, 노트 목록, 기억 상기 미리보기, 가이드 카드, 처음 사용 안내) — 가짜 노트 데이터로 먼저 |
+| 2단계 | (대기) 1단계 리뷰만: Gemini `panel/`을 읽고 `docs/review-log.md`에 적기 | `src/storage.js`, `src/zeta-dom.js`(dom-notes.md 선택자 그대로), `src/content.js`(📌 주입·입력칸 채우기), `src/room-id.js`(바깥 페이지 방 ID), `src/background.js`, 패널을 실제 저장소에 연결, `test/zeta-dom.test.js` + 가짜 문장 fixture |
+| 3단계 (교차 검토) | Gemini가 만든 `src/`를 검토 → `docs/review-log.md` | Claude가 만든 `recap.js`·`guide.js`·`manifest.json`을 검토 → `docs/review-log.md` |
+| 4단계 | 합치기, `node --test`, 수동 QA 체크리스트 실행 확인 | 지적받은 것 고치기, README 사용법 초안 |
 
 **왜 서로 검토하나**: 만든 쪽이 검토까지 하면 같은 착각을 놓친다 (AX 때 서로 검토해서 심각한 문제 4건을 찾음).
+**Claude가 검토 때 꼭 볼 것**: 자동 전송 코드가 없는지(`chat-send-button` 클릭 금지), 외부 네트워크 요청(`fetch`, 외부 글꼴·CDN) 없는지, 선택자가 `zeta-dom.js` 밖에 없는지, 실제 대화 문장이 fixture·커밋에 없는지.
 
 ## 2. 파일 소유 (남의 칸은 읽기만)
 
 | 경로 | 쓰는 쪽 |
 |---|---|
-| `manifest.json`, `src/*`, `test/*`, `docs/api.md`, `docs/dom-notes.md` | Claude |
-| `panel/*` | Gemini |
-| `docs/review-log.md` | 둘 다 — 자기 절(`## Claude가 본 panel`, `## Gemini가 본 src`)에만 추가 |
+| `manifest.json`, `src/recap.js`, `src/guide.js`, `test/recap.test.js`, `test/guide.test.js`, `docs/api.md` | Claude |
+| `panel/*`, `src/storage.js`, `src/zeta-dom.js`, `src/content.js`, `src/room-id.js`, `src/background.js`, `test/zeta-dom.test.js`, `test/fixtures/*` | Gemini |
+| `manifest.json`에 스크립트 추가가 필요할 때 | Gemini가 `docs/review-log.md`에 "manifest 요청"으로 적으면 Claude가 반영 |
+| `docs/review-log.md` | 둘 다 — 자기 절(`## Claude가 본 것`, `## Gemini가 본 것`)에만 추가 |
 | `docs/learn-notes.md` | 처음 쓰는 API를 넣은 쪽이 자기 절만 추가 |
 | `README.md` | Gemini 초안 → Claude가 숫자·설치 절차 확인 후 확정 |
-| `CLAUDE.md`, `docs/plan.md`, 이 파일 | 사람(또는 사람이 시킨 Claude)만 |
+| `CLAUDE.md`, `docs/plan.md`, `docs/dom-notes.md`, 이 파일 | 사람(또는 사람이 시킨 Claude)만 |
 
 ## 3. 약속 (둘 다 따를 것)
 
@@ -75,26 +79,37 @@
 
 ## 4. 붙여 넣을 프롬프트
 
-### Claude Code — 1단계
+### Claude Code — 1단계 (짧게 끝나는 일)
 ```
-CLAUDE.md, docs/plan.md, docs/orca-run.md를 읽고 "Claude Code" 역할 1단계를 해 줘.
-manifest.json(MV3, 권한은 storage·sidePanel·activeTab과 zeta 도메인만), src/storage.js, src/recap.js, src/guide.js를 만들고
-recap/guide는 node --test 테스트를 먼저 써서 통과시켜 줘. 형식은 orca-run.md 3장을 그대로 따라.
-처음 쓰는 크롬 확장 API는 CLAUDE.md 2-1대로 설명하고 docs/learn-notes.md에 남겨 줘. 커밋은 [core] 접두어로, 푸시는 하지 마.
-```
-
-### Gemini CLI — 1단계
-```
-GEMINI.md를 읽고 "Gemini" 역할 1단계를 해 줘. panel/ 폴더에 사이드 패널 화면을 만들어:
-태그 탭, 노트 목록(체크·수정·삭제·순서), 하단 [기억 상기] → 미리보기 편집칸 + 글자 수 + 가이드 카드.
-아직 실제 저장소 대신 panel.js 안의 가짜 노트 5개로 동작하게 하고, 데이터 형식은 docs/orca-run.md 3장을 따라.
-UI 문구는 한국어, 프레임워크·빌드 없이. 커밋은 [ui] 접두어로, 푸시는 하지 마.
+CLAUDE.md, docs/plan.md, docs/orca-run.md를 읽고 "Claude Code" 역할 1단계만 해 줘. 토큰을 아껴야 하니 설명은 짧게.
+1) docs/api.md: 노트 데이터·설정·패널↔content↔background 메시지 이름과 모양을 orca-run.md 3장 기준으로 확정
+2) manifest.json: MV3, 권한은 storage·sidePanel·tabs만, content_scripts는 https://frame.pingpong.ai/* (all_frames)와 https://zeta-ai.io/* 두 개 (dom-notes.md 참고)
+3) src/recap.js, src/guide.js: 순수 함수 + test/*.test.js를 먼저 쓰고 node --test 통과
+처음 쓰는 크롬 확장 API는 CLAUDE.md 2-1대로 learn-notes.md에 5줄로. 커밋은 [core] 접두어, 푸시 금지. 끝나면 "Gemini에게 넘길 것"을 3줄로 요약.
 ```
 
-### 3단계 교차 검토 (각자)
+### Gemini CLI — 1단계 (화면 전체)
 ```
-상대 역할이 만든 파일(Claude는 panel/, Gemini는 src/)을 읽고, 버그·규칙 위반(CLAUDE.md 2장)·사용자가 헷갈릴 부분을
-docs/review-log.md의 자기 절에 "심각도 / 파일:줄 / 무엇이 문제 / 어떻게 재현"으로 적어 줘. 고치지는 말고 적기만.
+GEMINI.md를 읽고 "Gemini" 역할 1단계를 해 줘. docs/design-notes.md의 zeta 색·글꼴·모서리 값을 CSS 변수로 그대로 써서 panel/ 사이드 패널을 만들어:
+태그 탭, 노트 목록(체크·수정·삭제·드래그 순서·직접 메모 추가), 하단 고정 [기억 상기] 버튼 → 미리보기 편집칸 + 글자 수 + 가이드 카드(plan.md 4장 4번 고정 팁),
+처음 사용 3단계 안내(plan.md 4장 5번), 모든 아이콘 버튼에 title·aria-label.
+아직은 panel.js 안 가짜 노트 5개(가짜 문장)로 동작하게. recap/guide 함수는 Claude가 만드는 src/recap.js·src/guide.js를 import해서 쓰되, 아직 없으면 같은 이름의 임시 함수로 두고 표시해 둬.
+프레임워크·빌드·외부 글꼴 금지. UI 문구는 한국어. 커밋은 [ui] 접두어, 푸시 금지.
+```
+
+### Gemini CLI — 2단계 (DOM 연결, 1단계 리뷰 반영 후)
+```
+docs/dom-notes.md, docs/api.md를 읽고 "Gemini" 역할 2단계를 해 줘.
+src/zeta-dom.js(dom-notes.md 선택자만 사용, 확인 날짜 주석), src/content.js(frame.pingpong.ai 안에서 말풍선 hover 시 📌 버튼, 저장, 입력칸 채우기 — 보내기 버튼은 절대 누르지 않기),
+src/room-id.js(zeta-ai.io 바깥 페이지에서 /rooms/<id> 읽어 background에 전달), src/background.js(tabId→roomId 보관, 사이드 패널 열기), src/storage.js,
+패널을 가짜 데이터 대신 실제 storage·메시지로 연결. test/zeta-dom.test.js는 가짜 문장으로 만든 fixture HTML로.
+manifest.json 수정이 필요하면 직접 고치지 말고 docs/review-log.md에 "manifest 요청"으로 적어. 커밋은 [dom] 접두어, 푸시 금지.
+```
+
+### 교차 검토 (각자, 상대가 끝난 뒤)
+```
+상대 역할이 만든 파일을 읽고(Claude는 Gemini의 panel/·src/, Gemini는 Claude의 recap.js·guide.js·manifest.json),
+버그·규칙 위반(CLAUDE.md 2장)·사용자가 헷갈릴 부분을 docs/review-log.md의 자기 절에 "심각도 / 파일:줄 / 무엇이 문제 / 어떻게 재현"으로 적어 줘. 고치지는 말고 적기만.
 ```
 
 ## 5. 합치기와 확인 (Claude, 4단계)
