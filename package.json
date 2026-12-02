@@ -1,0 +1,8 @@
+{
+  "name": "zeta-story-notes",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}

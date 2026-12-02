@@ -1,0 +1,42 @@
+// 노트 → 기억 상기 문장 (순수 함수, DOM·chrome API 없음). 약속: docs/api.md "기억 상기 문장"
+
+/** 변하지 않는 것부터. 모르는 태그는 '기타' 자리. 태그를 추가하려면 여기만 고친다. */
+export const TAG_ORDER = ['설정', '인물', '관계', '약속', '사건', '기타'];
+export const DEFAULT_MAX_CHARS = 300;
+
+const ENDINGS = '.!?。…~"\'”’)';
+
+/** 노트 한 개의 text를 한 문장으로 정리. 이름·호칭은 그대로 두고 별표·공백만 다듬는다. */
+export function toSentence(text) {
+  const s = String(text ?? '')
+    .replace(/\*/g, '') // 바깥 *…* 지문이 중간에 끊기지 않게
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!s) return '';
+  return ENDINGS.includes(s.at(-1)) ? s : s + '.';
+}
+
+function tagRank(tag) {
+  const i = TAG_ORDER.indexOf(tag);
+  return i === -1 ? TAG_ORDER.indexOf('기타') : i;
+}
+
+/**
+ * @param {{text:string, tag?:string}[]} notes  넣을 노트만 (패널이 selected로 걸러서 넘김), 화면 순서대로
+ * @param {{maxChars?:number}} [opts]
+ * @returns {{text:string, length:number, overLimit:boolean, count:number}}
+ *   상한을 넘어도 자르지 않는다 (자르기는 사용자가).
+ */
+export function buildRecap(notes, { maxChars = DEFAULT_MAX_CHARS } = {}) {
+  const sentences = notes
+    .map((n, i) => ({ s: toSentence(n.text), rank: tagRank(n.tag), i }))
+    .filter((x) => x.s)
+    .sort((a, b) => a.rank - b.rank || a.i - b.i)
+    .map((x) => x.s);
+
+  if (sentences.length === 0) return { text: '', length: 0, overLimit: false, count: 0 };
+
+  const text = `*지금까지: ${sentences.join(' ')}*`;
+  const length = [...text].length;
+  return { text, length, overLimit: length > maxChars, count: sentences.length };
+}
