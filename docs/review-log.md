@@ -66,3 +66,8 @@
 | 낮음 | src/guide.js:12 | `FIXED_TIPS[2]`의 `"웹 무료는 하루 턴 제한이 있어요"`는 출처·확인 시점 없는 zeta 정책 단정 표현(`CLAUDE.md` 2장 7번). `"보내는 것도 대화 1턴을 써요"` 또는 `"무료 사용량은 턴 제한이 있을 수 있어요"` 정도로 완화 권장 | `FIXED_TIPS[2]` 문구 확인 |
 | 낮음 | src/guide.js:65-77 | `mostRepeated()`가 횟수 동률 시 더 긴 후보를 고르기 때문에 같은 조사가 3번 반복되면 원형(`하린`) 대신 조사가 붙은 표현(`하린은`)이 `where`로 반환됨 | `getHints('하린은 웃었다. 하린은 걸었다. 하린은 말했다.')` → `where: '하린은'` |
 | 낮음 | src/recap.js:38, src/guide.js:88 | `Number.isFinite(opts?.maxChars)`만 확인해 `0`이나 음수가 들어와도 `DEFAULT_MAX_CHARS`로 폴백하지 않고 모든 문장을 초과(`2/0자`)로 판정함(`> 0` 조건 필요) | `buildRecap([{ text: '가.', tag: '사건' }], { maxChars: 0 }).overLimit` → `true`, `getHints('가.', { maxChars: 0 })[0].where` → `'2/0자'` |
+
+## 합치기 기록
+
+- 2026-12-02 main ← claudeBranch(`fd47160`) → GeminiBranch(`1e632ca`) 순서로 merge. 충돌 없음 (Gemini가 앞서 claudeBranch를 합쳐 두었고, Claude 소유 파일은 양쪽이 같음을 diff로 확인).
+- 합친 뒤 `node --test` 50/50 통과, 규칙 grep(보내기 클릭·외부 요청·zeta-dom.js 밖 선택자)·fixture·manifest 파일 존재 모두 통과.
