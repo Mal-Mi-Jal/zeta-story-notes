@@ -947,7 +947,8 @@ function renderGuideVisibility() {
 function updateRecapMetaAndHints() {
   const text = els.recapTextarea.value;
   const maxChars = state.settings.recapMaxChars;
-  const noteCount = getSelectedNotes().length;
+  const selectedNotes = getSelectedNotes();
+  const noteCount = selectedNotes.length;
   const charCount = countChars(text);
   const isOver = charCount > maxChars;
 
@@ -955,8 +956,8 @@ function updateRecapMetaAndHints() {
   els.recapCharCount.classList.toggle('is-over', isOver);
   els.recapTextarea.classList.toggle('is-over', isOver);
 
-  // 규칙 기반 힌트 계산 (docs/api.md 5장: noteCount, maxChars)
-  const hints = getHints(text, { noteCount, maxChars });
+  // 규칙 기반 힌트 계산 (docs/api.md 5장: noteCount, maxChars, notes → QUOTE_LIKE 노트별 검사)
+  const hints = getHints(text, { noteCount, maxChars, notes: selectedNotes });
   renderHints(hints, text.trim().length > 0);
 }
 
