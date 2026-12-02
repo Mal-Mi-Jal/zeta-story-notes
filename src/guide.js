@@ -19,7 +19,15 @@ export const MESSAGES = {
   TOO_LONG: '길면 핵심이 묻힐 수 있어요. 지금 장면에 필요한 것만 남겨 보세요.',
   REPEAT: '같은 단어가 여러 번 나와요. 반복을 줄여 보세요.',
   TOO_MANY: '한 번에 3~5개를 권장해요.',
+  QUOTE_LIKE: "대사를 그대로 넣으면 캐릭터가 같은 말을 되풀이할 수 있어요. '아이리엘은 교장이다'처럼 사실 한 줄로 바꿔 보세요.",
 };
+
+// QUOTE_LIKE: 아래 3개 중 2개 이상이면 대사처럼 보는 것으로 판단 (plan.md 4장 6번)
+export const QUOTE_LONG_CHARS = 80;
+const QUOTE_MARKS_RE = /["'“”‘’「」『』]/;
+const SPEECH_END_RE = /[요!?~]$/;
+const TRAILING_RE = /["'“”‘’「」『』)\].…\s*]+$/; // 끝의 닫는 따옴표·괄호·마침표·별표는 떼고 본다
+const WHERE_CHARS = 20;
 
 const segmenter = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('ko', { granularity: 'grapheme' }) : null;
 
@@ -97,10 +105,37 @@ function mostRepeated(text) {
   return best?.w ?? null;
 }
 
+function graphemes(s) {
+  return segmenter ? Array.from(segmenter.segment(s), (x) => x.segment) : [...s];
+}
+
+/** 대사처럼 보이는지: 80자 초과 · 요/!/?/~ 끝 · 따옴표 포함 중 2개 이상 */
+export function isQuoteLike(text) {
+  const s = String(text ?? '').trim();
+  if (!s) return false;
+  const score =
+    (countChars(s) > QUOTE_LONG_CHARS) +
+    SPEECH_END_RE.test(s.replace(TRAILING_RE, '')) +
+    QUOTE_MARKS_RE.test(s);
+  return score >= 2;
+}
+
+/** 검사 대상: notes가 있으면 각 노트 text, 없으면 미리보기에서 "*지금까지: …*" 껍데기를 뗀 문장 */
+function findQuoteLike(text, notes) {
+  const units = Array.isArray(notes)
+    ? notes.map((n) => String(n?.text ?? '').trim())
+    : [text.trim().replace(/^\*?\s*지금까지:\s*/, '').replace(/\*$/, '').trim()];
+  const hit = units.find(isQuoteLike);
+  if (!hit) return null;
+  const g = graphemes(hit);
+  return g.length > WHERE_CHARS ? g.slice(0, WHERE_CHARS).join('') + '…' : hit;
+}
+
 /**
  * @param {string} text  미리보기 편집칸의 현재 문장 (사용자가 고친 것 포함)
- * @param {{noteCount?:number, maxChars?:number}} [opts]
- * @returns {{code:'NEGATIVE'|'TOO_LONG'|'REPEAT'|'TOO_MANY', message:string, where:string|null}[]}
+ * @param {{noteCount?:number, maxChars?:number, notes?:{text:string}[]}} [opts]
+ *   notes: 고른 노트 (있으면 QUOTE_LIKE를 노트별로 검사)
+ * @returns {{code:'NEGATIVE'|'TOO_LONG'|'REPEAT'|'TOO_MANY'|'QUOTE_LIKE', message:string, where:string|null}[]}
  */
 export function getHints(text, opts) {
   const t = String(text ?? '');
@@ -116,5 +151,7 @@ export function getHints(text, opts) {
   const rep = mostRepeated(t);
   if (rep) add('REPEAT', rep);
   if (noteCount > MAX_NOTES) add('TOO_MANY', `${noteCount}개 선택`);
+  const quote = findQuoteLike(t, opts?.notes);
+  if (quote) add('QUOTE_LIKE', quote);
   return hints;
 }

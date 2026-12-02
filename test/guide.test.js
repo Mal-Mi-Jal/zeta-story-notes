@@ -160,3 +160,38 @@ test('maxChars 0·음수는 기본값(300)으로', () => {
 test('고정 팁은 정책을 단정하지 않음 ("하루 턴 제한이 있어요" X)', () => {
   assert.ok(!FIXED_TIPS[2].includes('제한이 있어요'));
 });
+
+// ---- QUOTE_LIKE (대사처럼 보이는 노트) ----
+const LONG_SPEECH = '하린은 유저를 바라보며 내일 저녁 여섯 시에 도서관 앞 분수대에서 꼭 다시 만나자고, 늦으면 기다리지 않고 먼저 축제 부스로 가 버릴 거라고 웃으면서 몇 번이고 말했어요'; // 80자 초과 + 요
+
+test('QUOTE_LIKE: 80자 초과·요/!/?/~ 끝·따옴표 중 2개 이상이면 표시, where는 노트 앞부분', () => {
+  const quoted = '"내일 저녁 6시에 도서관 앞에서 만나요."';
+  for (const t of [quoted, LONG_SPEECH, '"정말?"', '"좋아~"']) {
+    const h = getHints('*지금까지: 하린은 존댓말을 쓴다.*', { notes: [{ text: '유저는 25세다.' }, { text: t }] });
+    assert.deepEqual(codes(h), ['QUOTE_LIKE'], t);
+    assert.equal(h[0].message, MESSAGES.QUOTE_LIKE);
+    assert.ok(t.startsWith(h[0].where.replace(/…$/, '')), h[0].where);
+  }
+  assert.ok(MESSAGES.QUOTE_LIKE.includes("'아이리엘은 교장이다'"));
+});
+
+test('QUOTE_LIKE: 1개만 해당하면 표시 안 함', () => {
+  for (const t of ['"좋아"', '하린은 존댓말을 쓰나요?', '가'.repeat(81) + '다.']) {
+    assert.deepEqual(getHints('가나.', { notes: [{ text: t }] }), [], t);
+  }
+});
+
+test('QUOTE_LIKE: where는 20자까지 + …', () => {
+  const h = getHints('가나.', { notes: [{ text: LONG_SPEECH }] });
+  assert.equal(h[0].where, [...LONG_SPEECH].slice(0, 20).join('') + '…');
+});
+
+test('QUOTE_LIKE: notes가 없으면 미리보기 문장(지금까지: … 껍데기 제외)으로 검사', () => {
+  assert.deepEqual(codes(getHints('*지금까지: "내일 꼭 만나요!"*')), ['QUOTE_LIKE']);
+  assert.deepEqual(getHints('*지금까지: 하린은 존댓말을 쓴다.*'), []);
+});
+
+test('QUOTE_LIKE: 다른 힌트 뒤, 1개만', () => {
+  const h = getHints('가나.', { noteCount: 6, notes: [{ text: '"가요!"' }, { text: '"와요!"' }] });
+  assert.deepEqual(codes(h), ['TOO_MANY', 'QUOTE_LIKE']);
+});

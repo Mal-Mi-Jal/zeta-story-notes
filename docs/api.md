@@ -22,6 +22,7 @@
     {
       "id": "n_1733200000000",
       "text": "어제 둘은 축제에서 다시 만나기로 약속했다.",
+      "quote": "내일 축제에서 다시 만나요!",
       "tag": "약속",
       "speaker": "하린",
       "source": "pin",
@@ -36,7 +37,8 @@
 | 필드 | 규칙 |
 |---|---|
 | `id` | `n_<Date.now()>`, 같은 ms 충돌 시 `_2` 등 덧붙임 |
-| `text` | 핀: 말풍선(또는 드래그 선택) 텍스트. 지문 `em`은 `*…*`로 감싸 보존 (recap이 별표를 지움) |
+| `text` | 기억할 한 줄(사실 서술). 핀일 때 팝오버에서 사용자가 적음. **기억 상기(recap)는 이것만 쓴다** |
+| `quote` | 핀: 말풍선(또는 드래그 선택) 원문, 지문 `em`은 `*…*`로 보존. 참고용으로만 보관, recap에 안 들어감. manual은 `null` (plan.md 4장 6번) |
 | `tag` | `인물` \| `관계` \| `사건` \| `약속` \| `설정` \| `기타` (기본 `사건`) |
 | `speaker` | 화자 이름, 못 찾으면 `null` |
 | `source` | `pin` \| `manual` |
@@ -62,13 +64,13 @@
 | `ROOM_INFO` | `content.js`(iframe) → background | `{ roomId, roomTitle }` — roomId는 `GET_ROOM`/`ROOM_CHANGED`로 받은 값, roomTitle은 헤더 플롯 제목 | 없음 |
 | `GET_ROOM` | content.js 또는 panel → background | `{ tabId? }` — content는 생략(`sender.tab.id` 사용), panel은 현재 탭 id | `{ tabId, roomId, roomTitle }` (모르면 `roomId: null`) |
 | `ROOM_CHANGED` | background → panel (`runtime.sendMessage`) + 그 탭의 content (`tabs.sendMessage`) | `{ tabId, roomId, roomTitle }` — `tabRooms`가 바뀔 때, 그리고 `tabs.onActivated`로 탭이 바뀔 때 | 없음 (받는 쪽이 없으면 오류 → background에서 무시) |
-| `FILL_INPUT` | panel → content.js (`chrome.tabs.sendMessage(tabId, …)`) | `{ text }` | `{ ok: true }` \| `{ ok: false, reason: "NO_INPUT" }` |
+| `FILL_INPUT` | panel → content.js (`chrome.tabs.sendMessage(tabId, …)`) | `{ text }` | `{ ok: true, prepended: boolean }` \| `{ ok: false, reason: "NO_INPUT" }` |
 
 - `ROOM_INFO`는 **방 ID별로 덮어쓴다 (합치지 않는다).**
   - `room-id.js`의 `roomId`가 지금 값과 다르면 `tabRooms[tabId] = { roomId, roomTitle: null }`로 통째로 바꾼다 (방 A 제목이 방 B에 남지 않게). 같으면 무시. 방 밖(`/rooms/` 아님)이면 `roomId: null`.
   - content.js의 `{ roomId, roomTitle }`는 `roomId`가 지금 탭의 값과 같을 때만 제목을 넣고, 다르면 버린다.
 - 탭 전환은 **background가 `chrome.tabs.onActivated`로 감지**해 `ROOM_CHANGED`를 보낸다 (패널은 듣기만). 닫힌 탭은 `tabs.onRemoved`에서 `tabRooms`에서 지운다.
-- `FILL_INPUT`은 입력칸 `textarea[name="message"]`에 네이티브 setter + `input` 이벤트로 채우기만 한다. **보내기 버튼(`chat-send-button`)은 절대 누르지 않는다.** 탭의 모든 프레임에 가므로 frame.pingpong.ai의 content.js만 응답하고, `room-id.js`는 이 메시지를 무시한다.
+- `FILL_INPUT`은 입력칸 `textarea[name="message"]`에 네이티브 setter + `input` 이벤트로 채우기만 한다. 쓰던 글이 있으면 덮어쓰지 않고 **그 앞에** 기억 상기 문장 + 줄바꿈을 붙이고 `prepended: true`. **보내기 버튼(`chat-send-button`)은 절대 누르지 않는다.** 탭의 모든 프레임에 가므로 frame.pingpong.ai의 content.js만 응답하고, `room-id.js`는 이 메시지를 무시한다.
 - 사이드 패널은 툴바 아이콘 클릭으로 연다: background에서 `chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })`.
 
 ## 5. 순수 함수 (Claude 소유, 패널은 `import`)
@@ -80,11 +82,13 @@ import { getHints, FIXED_TIPS, countChars } from '../src/guide.js';
 const picked = notes.filter((n) => n.selected);                 // 화면 순서 그대로
 const r = buildRecap(picked, { maxChars: settings.recapMaxChars });
 // r = { text: '*지금까지: …*', length, overLimit, count }       // 넘어도 자르지 않음
-const hints = getHints(editedText, { noteCount: picked.length, maxChars: settings.recapMaxChars });
-// hints = [{ code, message, where }]
+const hints = getHints(editedText, { noteCount: picked.length, maxChars: settings.recapMaxChars, notes: picked });
+// hints = [{ code, message, where }]  — 순서: NEGATIVE → TOO_LONG → REPEAT → TOO_MANY → QUOTE_LIKE (코드마다 최대 1개)
 //   NEGATIVE where='하지 마' 등 찾은 표현 · TOO_LONG where='312/300자' · REPEAT where='하린' · TOO_MANY where='7개 선택'
+//   QUOTE_LIKE where=대사처럼 보이는 노트 앞 20자+'…' (80자 초과 · 요/!/?/~ 끝 · 따옴표 포함 중 2개 이상, plan.md 4장 6번)
 const shown = `${countChars(editedText)} / ${settings.recapMaxChars}자`;  // 글자 수 표시
 ```
+- `notes`(고른 노트)를 넘기면 `QUOTE_LIKE`를 노트별로 검사하고, 없으면 편집칸 문장(`*지금까지: …*` 껍데기 제외)으로 검사. 노트 하나만 검사하려면 `isQuoteLike(text)`.
 - **인자 이름은 `noteCount`** (selectedCount 아님). 잘못된 인자(null·NaN, maxChars 0·음수)는 기본값으로 처리.
 - **글자 수는 `guide.js`의 `countChars` 하나만** 쓴다 (이모지·결합 문자 1자 = 사용자 체감). `textarea.value.length` 금지. recap의 `length`도 같은 기준.
 - **고정 팁은 `guide.js`의 `FIXED_TIPS` 하나만** (패널 HTML에 직접 쓰지 않는다). "보내는 것도 대화 1턴" 안내 포함.
