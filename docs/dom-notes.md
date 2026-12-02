@@ -41,6 +41,10 @@
 | 이미지 메시지 | 메시지 안 `button[aria-label="View image"]` + `img.rounded-12` (아바타·이름 없음) | 핀 대상에서 제외 |
 | 캐릭터 메시지 본문 | `.chat` 안 `p`, 지문은 `em`(`text-white/70`) | 한 말풍선 안에 대사와 지문이 섞일 수 있음 → 핀 저장 시 `em`은 `*…*`로 감싸서 보존 |
 
+### 2026-12-02 실사용에서 발견한 제약
+- **대화 iframe은 sandbox이고 `allow-forms`가 없다.** `<form>` + `type="submit"`으로 만든 핀 팝오버의 저장이 콘솔에 `Blocked form submission to '' because the form's frame is sandboxed and the 'allow-forms' permission is not set.`를 남기고 아무 일도 하지 않았다 → 콘텐츠 스크립트에서는 form 제출을 쓰지 않고 버튼 click·keydown으로 직접 처리한다.
+- 확장을 새로고침(↻)하면 이미 열린 zeta 탭의 콘텐츠 스크립트는 확장과 끊긴다("Extension context invalidated") → 사용자에게 페이지 새로고침 안내를 띄운다.
+
 ### 아직 못 본 것 (보내기 전이라)
 - **유저 말풍선**: 캐릭터 말풍선처럼 아바타+이름 구조일 가능성(대화 프로필 이름). 첫 테스트 대화 때 확인하고 여기에 추가. 확인 전에는 화자 이름을 못 찾으면 `speaker: null`로 저장.
 
